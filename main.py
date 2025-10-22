@@ -6,6 +6,8 @@ import json
 import git
 from datetime import datetime, timezone
 import tempfile
+import threading
+import queue
 
 class DirectoryBrowser:
     def __init__(self, parent, title="Select Directory", initial_dir=None):
@@ -39,8 +41,16 @@ class DirectoryBrowser:
 
         self.dialog.geometry(f"600x600+{x}+{y}")
 
+        # Track last key pressed for cycling
+        self.last_key = None
+        self.last_key_time = 0
+        self.current_match_index = -1
+
         self.setup_ui()
         self.populate_tree(self.selected_path)
+
+        # Set focus to tree after everything is set up
+        self.tree.focus_set()
 
     def setup_ui(self):
         # Path display
@@ -49,8 +59,9 @@ class DirectoryBrowser:
 
         ttk.Label(path_frame, text="Path:").pack(side="left")
         self.path_var = tk.StringVar(value=self.selected_path)
-        self.path_entry = ttk.Entry(path_frame, textvariable=self.path_var, state="readonly")
+        self.path_entry = ttk.Entry(path_frame, textvariable=self.path_var)
         self.path_entry.pack(side="left", fill="x", expand=True, padx=(5, 0))
+        self.path_entry.bind("<Return>", self.on_path_entry_change)
 
         # Directory tree
         tree_frame = ttk.Frame(self.dialog)
@@ -66,6 +77,7 @@ class DirectoryBrowser:
         # Bind events
         self.tree.bind("<Button-1>", self.on_single_click)
         self.tree.bind("<Double-Button-1>", self.on_double_click)
+        self.tree.bind("<KeyPress>", self.on_key_press)
 
         # Buttons
         button_frame = ttk.Frame(self.dialog)
@@ -151,6 +163,60 @@ class DirectoryBrowser:
         self.dialog.wait_window()
         return self.result
 
+    def on_path_entry_change(self, event):
+        new_path = self.path_var.get()
+        if os.path.isdir(new_path):
+            self.selected_path = new_path
+            self.populate_tree(new_path)
+        else:
+            # Maybe show an error or just revert to the last valid path
+            self.path_var.set(self.selected_path)
+
+    def on_key_press(self, event):
+        import time
+
+        char = event.char.lower()
+        if not char.isalnum():
+            return
+
+        current_time = time.time()
+
+        # Reset cycling if different key or timeout (1 second)
+        if char != self.last_key or (current_time - self.last_key_time) > 1.0:
+            self.last_key = char
+            self.current_match_index = -1
+
+        self.last_key_time = current_time
+
+        # Find all matching items
+        matching_items = []
+        for item_id in self.tree.get_children():
+            item_text = self.tree.item(item_id, "text")
+
+            # Extract the name from "📁 name" or "🔒 name"
+            if ' ' in item_text:
+                name = item_text.split(' ', 1)[1]
+                if name.lower().startswith(char):
+                    matching_items.append(item_id)
+
+        if not matching_items:
+            return
+
+        # Cycle through matches
+        self.current_match_index = (self.current_match_index + 1) % len(matching_items)
+        selected_item = matching_items[self.current_match_index]
+
+        self.tree.selection_set(selected_item)
+        self.tree.see(selected_item)
+
+        # Update selected path for consistency (but not for "..")
+        item_text = self.tree.item(selected_item, "text")
+        if ".." not in item_text:
+            values = self.tree.item(selected_item, "values")
+            if values:
+                self.selected_path = values[0]
+                self.path_var.set(self.selected_path)
+
 class EratopApp:
     def __init__(self):
         self.root = tk.Tk()
@@ -169,6 +235,14 @@ class EratopApp:
         self.config_dir = os.path.expanduser("~/.config/eratop")
         self.config_file = os.path.join(self.config_dir, "data.json")
         self.repo = None
+        self.repo_cache = {}
+
+        # Threading and queue for async operations
+        self.work_queue = queue.Queue()
+        self.result_queue = queue.Queue()
+        self.worker_thread = threading.Thread(target=self.worker, daemon=True)
+        self.worker_thread.start()
+        self.root.after(100, self.process_queue)
 
         # Sorting state
         self.sort_column = "age"  # Default to sorting by age
@@ -228,8 +302,8 @@ class EratopApp:
         browse_btn.pack(side="right", padx=5, pady=5)
 
         # Load button
-        load_btn = ttk.Button(repo_frame, text="Load", command=self.load_repository_action)
-        load_btn.pack(side="right", padx=5, pady=5)
+        self.load_btn = ttk.Button(repo_frame, text="Load", command=self.load_repository_action)
+        self.load_btn.pack(side="right", padx=5, pady=5)
 
         # Status label
         self.status_var = tk.StringVar(value="No repository selected")
@@ -438,45 +512,16 @@ class EratopApp:
             self.load_repository(last_path)
 
     def load_repository(self, repo_path):
-        """Load git repository and populate tags"""
-        try:
-            # Check if directory contains a .git folder
-            git_dir = os.path.join(repo_path, ".git")
-
-            if not os.path.exists(git_dir):
-                self.status_var.set("Selected directory is not a git repository")
-                return
-
-            # Initialize git repository object
-            self.repo = git.Repo(repo_path)
-            self.repo_path_var.set(repo_path)
-
-            # Save this location
-            self.save_config(repo_path)
-
-            # Update status with repository statistics from HEAD commit
-            repo_name = os.path.basename(repo_path)
-            try:
-                head_commit = self.repo.head.commit
-                num_dirs, num_files, total_size = self.get_commit_stats(head_commit)
-            except:
-                # Fallback to directory stats if HEAD access fails
-                num_dirs, num_files, total_size = self.get_directory_stats(repo_path)
-
-            size_str = self.format_size(total_size)
-            dirs_str = self.format_number(num_dirs)
-            files_str = self.format_number(num_files)
-            self.status_var.set(f"Repo: {repo_name} | {dirs_str} dirs | {files_str} files | {size_str}")
-
-            # Populate tags
+        """Load git repository and populate tags asynchronously"""
+        if repo_path in self.repo_cache:
+            self.repo = self.repo_cache[repo_path]
+            self.status_var.set(f"Repository loaded from cache: {os.path.basename(repo_path)}")
             self.populate_tags()
+            return
 
-        except git.exc.InvalidGitRepositoryError:
-            self.status_var.set("Invalid git repository")
-            messagebox.showerror("Error", "The selected directory is not a valid git repository")
-        except Exception as e:
-            self.status_var.set("Error loading repository")
-            messagebox.showerror("Error", f"Failed to load repository: {str(e)}")
+        self.status_var.set("Loading repository...")
+        self.load_btn["state"] = "disabled"
+        self.work_queue.put((repo_path, "load_repo"))
 
     def sort_tags_by_column(self, column):
         """Toggle sorting by the specified column (tag or age)"""
@@ -549,6 +594,7 @@ class EratopApp:
                 try:
                     commit = first_tag.commit
                     self.populate_file_tree(commit)
+                    self.update_status_for_tag(first_tag)
                 except Exception as e:
                     messagebox.showerror("Error", f"Failed to load files for first tag: {str(e)}")
 
@@ -612,6 +658,21 @@ class EratopApp:
         else:
             return pluralize(seconds, "second", "seconds")
 
+    def update_status_for_tag(self, tag):
+        """Update status with statistics for a given tag"""
+        try:
+            commit = tag.commit
+            tag_name = tag.name
+            repo_name = os.path.basename(self.repo.working_dir)
+            num_dirs, num_files, total_size = self.get_commit_stats(commit)
+            size_str = self.format_size(total_size)
+            dirs_str = self.format_number(num_dirs)
+            files_str = self.format_number(num_files)
+            self.status_var.set(f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}")
+        except Exception as e:
+            self.status_var.set(f"Error getting stats for tag {tag.name}")
+            print(f"Error in update_status_for_tag: {e}")
+
     def on_tag_click(self, event):
         """Handle tag selection and populate file tree"""
         # Get the item that was clicked directly from the event
@@ -639,12 +700,7 @@ class EratopApp:
             commit = tag.commit
 
             # Update status with statistics for this tag
-            repo_name = os.path.basename(self.repo.working_dir)
-            num_dirs, num_files, total_size = self.get_commit_stats(commit)
-            size_str = self.format_size(total_size)
-            dirs_str = self.format_number(num_dirs)
-            files_str = self.format_number(num_files)
-            self.status_var.set(f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}")
+            self.update_status_for_tag(tag)
 
             # Populate file tree with files from this commit
             self.populate_file_tree(commit)
@@ -795,6 +851,35 @@ class EratopApp:
                 # Create file node with relative path for git operations
                 self.files_tree.insert(parent_id, "end", text=display_name,
                                      tags=("file", current_path))
+
+    def worker(self):
+        while True:
+            repo_path, task = self.work_queue.get()
+            if task == "load_repo":
+                try:
+                    repo = git.Repo(repo_path)
+                    self.result_queue.put(("repo_loaded", repo))
+                except Exception as e:
+                    self.result_queue.put(("repo_load_failed", e))
+            self.work_queue.task_done()
+
+    def process_queue(self):
+        try:
+            message, data = self.result_queue.get_nowait()
+            if message == "repo_loaded":
+                self.repo = data
+                self.repo_path_var.set(self.repo.working_dir)
+                self.save_config(self.repo.working_dir)
+                self.status_var.set(f"Repository loaded: {os.path.basename(self.repo.working_dir)}")
+                self.populate_tags()
+                self.load_btn["state"] = "normal"
+            elif message == "repo_load_failed":
+                self.status_var.set("Error loading repository")
+                messagebox.showerror("Error", f"Failed to load repository: {data}")
+                self.load_btn["state"] = "normal"
+        except queue.Empty:
+            pass
+        self.root.after(100, self.process_queue)
 
     def run(self):
         self.root.mainloop()
