@@ -170,6 +170,10 @@ class EratopApp:
         self.config_file = os.path.join(self.config_dir, "data.json")
         self.repo = None
 
+        # Sorting state
+        self.sort_column = "age"  # Default to sorting by age
+        self.sort_ascending = False  # Default to descending (newest first)
+
         self.setup_config()
         self.setup_icons()
         self.setup_ui()
@@ -245,8 +249,8 @@ class EratopApp:
         self.tags_tree = ttk.Treeview(tags_frame, columns=columns, show="headings", height=10)
 
         # Configure columns
-        self.tags_tree.heading("tag", text="Name")
-        self.tags_tree.heading("age", text="Age")
+        self.tags_tree.heading("tag", text="Name", command=lambda: self.sort_tags_by_column("tag"))
+        self.tags_tree.heading("age", text="Age", command=lambda: self.sort_tags_by_column("age"))
         self.tags_tree.column("tag", width=400)
         self.tags_tree.column("age", width=200)
 
@@ -474,6 +478,36 @@ class EratopApp:
             self.status_var.set("Error loading repository")
             messagebox.showerror("Error", f"Failed to load repository: {str(e)}")
 
+    def sort_tags_by_column(self, column):
+        """Toggle sorting by the specified column (tag or age)"""
+        # If clicking the same column, toggle direction; otherwise set to ascending
+        if self.sort_column == column:
+            self.sort_ascending = not self.sort_ascending
+        else:
+            self.sort_column = column
+            self.sort_ascending = True
+
+        # Refresh the tags list with new sorting
+        self.populate_tags()
+
+    def update_column_headers(self):
+        """Update column headers to show sort direction indicators"""
+        # Reset both headers to default text
+        name_text = "Name"
+        age_text = "Age"
+
+        # Add sort indicator to the active column
+        if self.sort_column == "tag":
+            indicator = " ▲" if self.sort_ascending else " ▼"
+            name_text += indicator
+        elif self.sort_column == "age":
+            indicator = " ▲" if self.sort_ascending else " ▼"
+            age_text += indicator
+
+        # Update the column headers while preserving the command
+        self.tags_tree.heading("tag", text=name_text, command=lambda: self.sort_tags_by_column("tag"))
+        self.tags_tree.heading("age", text=age_text, command=lambda: self.sort_tags_by_column("age"))
+
     def populate_tags(self):
         """Populate the tags treeview with git tags"""
         # Clear existing items
@@ -490,8 +524,13 @@ class EratopApp:
                 self.tags_tree.insert("", "end", values=("No tags found", ""))
                 return
 
-            # Sort tags by creation date (newest first)
-            sorted_tags = sorted(tags, key=lambda t: t.commit.committed_date, reverse=True)
+            # Sort tags based on current sort settings
+            if self.sort_column == "tag":
+                # Sort alphabetically by tag name
+                sorted_tags = sorted(tags, key=lambda t: t.name.lower(), reverse=not self.sort_ascending)
+            else:  # sort_column == "age"
+                # Sort by commit date (internal timestamp)
+                sorted_tags = sorted(tags, key=lambda t: t.commit.committed_date, reverse=not self.sort_ascending)
 
             for tag in sorted_tags:
                 tag_name = tag.name
@@ -512,6 +551,9 @@ class EratopApp:
                     self.populate_file_tree(commit)
                 except Exception as e:
                     messagebox.showerror("Error", f"Failed to load files for first tag: {str(e)}")
+
+            # Update column headers to show current sort direction
+            self.update_column_headers()
 
         except Exception as e:
             self.status_var.set("Error loading tags")
