@@ -201,7 +201,7 @@ class EratopApp:
 
     def setup_ui(self):
         # Repository selection section
-        repo_frame = ttk.LabelFrame(self.root, text="Repository Path")
+        repo_frame = ttk.LabelFrame(self.root, text="Path to a Directory")
         repo_frame.pack(fill="x", padx=10, pady=5)
 
         # Path entry for repository
