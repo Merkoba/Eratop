@@ -624,7 +624,8 @@ class EratopApp:
         self.tags_tree.selection_set(clicked_item)
 
         item = self.tags_tree.item(clicked_item)
-        tag_name = item["values"][0]
+        # Ensure the tag name is treated as a string, as the treeview might convert numeric strings to numbers
+        tag_name = str(item["values"][0])
 
         if tag_name == "No tags found":
             return
