@@ -87,8 +87,10 @@ class DirectoryBrowser:
 
             # List directories in current path
             items = []
+
             for item in os.listdir(path):
                 item_path = os.path.join(path, item)
+
                 if os.path.isdir(item_path):
                     # Show hidden directories but mark them differently
                     if item.startswith('.'):
@@ -111,10 +113,12 @@ class DirectoryBrowser:
     def on_single_click(self, event):
         # Get the item that was clicked
         item = self.tree.identify('item', event.x, event.y)
+
         if item:
             # Select the item
             self.tree.selection_set(item)
             values = self.tree.item(item, "values")
+
             if values:
                 self.selected_path = values[0]
                 self.path_var.set(self.selected_path)
@@ -123,9 +127,11 @@ class DirectoryBrowser:
     def on_double_click(self, event):
         # Get the item that was clicked
         item = self.tree.identify('item', event.x, event.y)
+
         if item:
             self.tree.selection_set(item)
             values = self.tree.item(item, "values")
+
             if values:
                 new_path = values[0]
                 self.selected_path = new_path
@@ -153,6 +159,7 @@ class EratopApp:
 
         # Set the window icon
         icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
+
         if os.path.exists(icon_path):
             try:
                 self.root.iconphoto(False, tk.PhotoImage(file=icon_path))
@@ -285,6 +292,7 @@ class EratopApp:
             title="Select Repository Directory",
             initial_dir=initial_dir
         )
+
         directory = browser.show()
 
         # Debug: Print what was returned by the dialog
@@ -326,6 +334,7 @@ class EratopApp:
         # First check if the selected directory itself is a git repo
         git_path = os.path.join(current_dir, ".git")
         print(f"Debug: Checking {git_path}")
+
         if os.path.exists(git_path):
             print(f"Debug: Found .git in {current_dir}")
             return current_dir
@@ -335,9 +344,11 @@ class EratopApp:
             parent_dir = os.path.dirname(current_dir)
             git_path = os.path.join(parent_dir, ".git")
             print(f"Debug: Checking parent {git_path}")
+
             if os.path.exists(git_path):
                 print(f"Debug: Found .git in parent {parent_dir}")
                 return parent_dir
+
             current_dir = parent_dir
 
         # If no .git found, return the original directory
@@ -357,6 +368,7 @@ class EratopApp:
         try:
             # Check if directory contains a .git folder
             git_dir = os.path.join(repo_path, ".git")
+
             if not os.path.exists(git_dir):
                 self.status_var.set("Selected directory is not a git repository")
                 return
@@ -404,7 +416,6 @@ class EratopApp:
             for tag in sorted_tags:
                 tag_name = tag.name
                 age = self.calculate_age(tag.commit.committed_date)
-
                 self.tags_tree.insert("", "end", values=(tag_name, age))
 
             # Auto-select the first tag and load its files
@@ -415,6 +426,7 @@ class EratopApp:
 
                 # Load files for the first tag
                 first_tag = sorted_tags[0]
+
                 try:
                     commit = first_tag.commit
                     self.populate_file_tree(commit)
@@ -429,7 +441,6 @@ class EratopApp:
         """Calculate human-readable age from timestamp"""
         now = datetime.now(timezone.utc)
         commit_date = datetime.fromtimestamp(timestamp, timezone.utc)
-
         diff = now - commit_date
 
         # Calculate different time units
@@ -483,6 +494,7 @@ class EratopApp:
         """Handle tag selection and populate file tree"""
         # Get the item that was clicked directly from the event
         clicked_item = self.tags_tree.identify_row(event.y)
+
         if not clicked_item:
             return
 
@@ -512,6 +524,7 @@ class EratopApp:
     def on_file_click(self, event):
         """Handle file selection and open file in editor"""
         selection = self.files_tree.selection()
+
         if not selection:
             return
 
@@ -525,6 +538,7 @@ class EratopApp:
             try:
                 # Get the currently selected tag
                 tag_selection = self.tags_tree.selection()
+
                 if not tag_selection:
                     messagebox.showerror("Error", "No tag selected")
                     return
@@ -620,7 +634,6 @@ class EratopApp:
 
             # Build directory structure
             self._build_tree_recursive("", tree, "", repo_path)
-
         except Exception as e:
             messagebox.showerror("Error", f"Failed to populate file tree: {str(e)}")
 
