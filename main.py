@@ -297,7 +297,7 @@ class EratopApp:
 
         # Path entry for repository
         self.repo_path_var = tk.StringVar()
-        path_entry = ttk.Entry(repo_frame, textvariable=self.repo_path_var, width=60)
+        path_entry = ttk.Entry(repo_frame, textvariable=self.repo_path_var, width=30)
         path_entry.pack(side="left", padx=5, pady=5, expand=True, fill="x")
 
         # Bind Enter key to load repository
