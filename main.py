@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import tempfile
 import threading
 import queue
+import signal
 
 WIDTH = 640
 HEIGHT = 680
@@ -259,6 +260,10 @@ class EratopApp:
         self.setup_ui()
         self.load_previous_location()
 
+        # Handle graceful shutdown
+        signal.signal(signal.SIGINT, self.graceful_shutdown)
+        self.root.protocol("WM_DELETE_WINDOW", self.graceful_shutdown)
+
     def setup_icons(self):
         """Setup icons for file tree"""
         # Create simple text-based icons for files and directories
@@ -331,7 +336,7 @@ class EratopApp:
         # Configure columns
         self.tags_tree.heading("tag", text="Name", command=lambda: self.sort_tags_by_column("tag"))
         self.tags_tree.heading("age", text="Age", command=lambda: self.sort_tags_by_column("age"))
-        self.tags_tree.column("tag", width=400)
+        self.tags_tree.column("tag", width=200)
         self.tags_tree.column("age", width=200)
 
         # Scrollbar for treeview
@@ -889,6 +894,11 @@ class EratopApp:
 
     def run(self):
         self.root.mainloop()
+
+    def graceful_shutdown(self, *args):
+        """Handle graceful shutdown of the application."""
+        print("\nExiting Eratop...")
+        self.root.destroy()
 
 if __name__ == "__main__":
     app = EratopApp()
