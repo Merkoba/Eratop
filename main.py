@@ -10,7 +10,7 @@ import tempfile
 class EratopApp:
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("Eratop - Git Tag Explorer")
+        self.root.title("Eratop - Tag Explorer")
         self.root.geometry("800x600")
 
         self.config_dir = os.path.expanduser("~/.config/eratop")
@@ -55,7 +55,7 @@ class EratopApp:
 
     def setup_ui(self):
         # Repository selection section
-        repo_frame = ttk.LabelFrame(self.root, text="Git Repository Selection")
+        repo_frame = ttk.LabelFrame(self.root, text="Repository Path")
         repo_frame.pack(fill="x", padx=10, pady=5)
 
         # Path entry for repository
@@ -64,8 +64,12 @@ class EratopApp:
         path_entry.pack(side="left", padx=5, pady=5, expand=True, fill="x")
 
         # Browse button
-        browse_btn = ttk.Button(repo_frame, text="Browse Repository", command=self.browse_repository)
+        browse_btn = ttk.Button(repo_frame, text="Browse", command=self.browse_repository)
         browse_btn.pack(side="right", padx=5, pady=5)
+
+        # Load button
+        load_btn = ttk.Button(repo_frame, text="Load", command=self.load_repository_action)
+        load_btn.pack(side="right", padx=5, pady=5)
 
         # Status label
         self.status_var = tk.StringVar(value="No repository selected")
@@ -77,7 +81,7 @@ class EratopApp:
         main_container.pack(fill="both", expand=True, padx=10, pady=5)
 
         # Git tags list (top half)
-        tags_frame = ttk.LabelFrame(main_container, text="Git Tags")
+        tags_frame = ttk.LabelFrame(main_container, text="Tags")
         main_container.add(tags_frame, weight=1)
 
         # Create treeview for tags with columns
@@ -85,7 +89,7 @@ class EratopApp:
         self.tags_tree = ttk.Treeview(tags_frame, columns=columns, show="headings", height=10)
 
         # Configure columns
-        self.tags_tree.heading("tag", text="Tag Name")
+        self.tags_tree.heading("tag", text="Name")
         self.tags_tree.heading("age", text="Age")
         self.tags_tree.column("tag", width=400)
         self.tags_tree.column("age", width=200)
@@ -123,9 +127,15 @@ class EratopApp:
         initial_dir = config.get("last_repo_path", "") or os.path.expanduser("~")
 
         directory = filedialog.askdirectory(
-            title="Select Git Repository Directory",
+            title="Select Repository Directory",
             initialdir=initial_dir
         )
+
+        if directory:
+            self.load_repository(directory)
+
+    def load_repository_action(self):
+        directory = self.repo_path_var.get().strip()
 
         if directory:
             self.load_repository(directory)
@@ -156,7 +166,7 @@ class EratopApp:
 
             # Update status
             repo_name = os.path.basename(repo_path)
-            self.status_var.set(f"Repository loaded: {repo_name}")
+            self.status_var.set(f"Loaded: {repo_name}")
 
             # Populate tags
             self.populate_tags()
