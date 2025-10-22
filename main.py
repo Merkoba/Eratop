@@ -9,16 +9,21 @@ import tempfile
 import threading
 import queue
 
+WIDTH = 640
+HEIGHT = 680
+
 class DirectoryBrowser:
     def __init__(self, parent, title="Select Directory", initial_dir=None):
         self.result = None
         self.selected_path = initial_dir or os.path.expanduser("~")
+        self.width = 600
+        self.height = 600
 
         # Create dialog window
         self.dialog = tk.Toplevel(parent)
         self.dialog.title(title)
-        self.dialog.geometry("600x600")
-        self.dialog.minsize(600, 600)
+        self.dialog.geometry(f"{self.width}x{self.height}")
+        self.dialog.minsize(self.width, self.height)
         self.dialog.grab_set()  # Make dialog modal
         self.dialog.transient(parent)
 
@@ -30,16 +35,17 @@ class DirectoryBrowser:
         parent_height = parent.winfo_height()
 
         # Calculate center position relative to parent
-        x = parent_x + (parent_width // 2) - (600 // 2)
-        y = parent_y + (parent_height // 2) - (600 // 2)
+        x = parent_x + (parent_width // 2) - (self.width // 2)
+        y = parent_y + (parent_height // 2) - (self.height // 2)
 
         # Ensure the dialog stays within screen bounds
         screen_width = self.dialog.winfo_screenwidth()
         screen_height = self.dialog.winfo_screenheight()
-        x = max(0, min(x, screen_width - 600))
-        y = max(0, min(y, screen_height - 600))
 
-        self.dialog.geometry(f"600x600+{x}+{y}")
+        x = max(0, min(x, screen_width - self.width))
+        y = max(0, min(y, screen_height - self.height))
+
+        self.dialog.geometry(f"{self.width}x{self.height}+{x}+{y}")
 
         # Track last key pressed for cycling
         self.last_key = None
@@ -221,7 +227,7 @@ class EratopApp:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("Eratop - Tag Explorer")
-        self.root.geometry("800x600")
+        self.root.geometry(f"{WIDTH}x{HEIGHT}")
 
         # Set the window icon
         icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
