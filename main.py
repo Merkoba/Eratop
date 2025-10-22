@@ -5,6 +5,7 @@ import os
 import json
 import git
 from datetime import datetime, timezone
+import tempfile
 
 class EratopApp:
     def __init__(self):
@@ -252,11 +253,15 @@ class EratopApp:
 
     def on_tag_click(self, event):
         """Handle tag selection and populate file tree"""
-        selection = self.tags_tree.selection()
-        if not selection:
+        # Get the item that was clicked directly from the event
+        clicked_item = self.tags_tree.identify_row(event.y)
+        if not clicked_item:
             return
 
-        item = self.tags_tree.item(selection[0])
+        # Select the clicked item
+        self.tags_tree.selection_set(clicked_item)
+
+        item = self.tags_tree.item(clicked_item)
         tag_name = item["values"][0]
 
         if tag_name == "No tags found":
@@ -287,13 +292,91 @@ class EratopApp:
 
         # Check if this is a file (not a directory)
         if item_data.get("tags") and "file" in item_data["tags"]:
-            file_path = item_data["tags"][1]  # Full path stored in tags
+            file_path = item_data["tags"][1]  # Relative path stored in tags
 
             try:
-                # Open file in default editor
-                subprocess.run(["xdg-open", file_path], check=False)
+                # Get the currently selected tag
+                tag_selection = self.tags_tree.selection()
+                if not tag_selection:
+                    messagebox.showerror("Error", "No tag selected")
+                    return
+
+                tag_item = self.tags_tree.item(tag_selection[0])
+                tag_name = tag_item["values"][0]
+
+                if tag_name == "No tags found":
+                    return
+
+                # Get the commit for this tag
+                tag = self.repo.tags[tag_name]
+                commit = tag.commit
+
+                # Extract file content from the commit
+                file_content = self._get_file_content_from_commit(commit, file_path)
+
+                if file_content is None:
+                    messagebox.showerror("Error", f"Could not read file content from tag {tag_name}")
+                    return
+
+                # Create temporary file
+                temp_file = self._create_temp_file(file_path, file_content, tag_name)
+
+                # Open temporary file in default editor
+                subprocess.run(["xdg-open", temp_file], check=False)
+
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to open file: {str(e)}")
+
+    def _get_file_content_from_commit(self, commit, file_path):
+        """Extract file content from a specific commit"""
+        try:
+            # Get the blob object for the file
+            blob = commit.tree[file_path]
+
+            # Return the file content as bytes
+            return blob.data_stream.read()
+
+        except KeyError:
+            # File doesn't exist in this commit
+            return None
+        except Exception as e:
+            print(f"Error reading file {file_path} from commit: {e}")
+            return None
+
+    def _create_temp_file(self, original_path, content, tag_name):
+        """Create a temporary file with the content from the specific tag"""
+        # Get file extension for proper syntax highlighting
+        _, ext = os.path.splitext(original_path)
+
+        # Create a meaningful temp filename
+        base_name = os.path.basename(original_path)
+        name_without_ext = os.path.splitext(base_name)[0]
+        temp_filename = f"{name_without_ext}__{tag_name}{ext}"
+
+        # Create temp file in system temp directory
+        temp_dir = tempfile.gettempdir()
+        temp_file_path = os.path.join(temp_dir, "eratop_" + temp_filename)
+
+        # Write content to temp file
+        try:
+            # Try to decode as text first
+            if isinstance(content, bytes):
+                try:
+                    text_content = content.decode('utf-8')
+                    with open(temp_file_path, 'w', encoding='utf-8') as f:
+                        f.write(text_content)
+                except UnicodeDecodeError:
+                    # If it's binary content, write as binary
+                    with open(temp_file_path, 'wb') as f:
+                        f.write(content)
+            else:
+                with open(temp_file_path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+
+            return temp_file_path
+
+        except Exception as e:
+            raise Exception(f"Failed to create temporary file: {e}")
 
     def populate_file_tree(self, commit):
         """Populate the file tree with files from the given commit"""
@@ -337,10 +420,9 @@ class EratopApp:
                 # Recursively add subdirectories and files
                 self._build_tree_recursive(dir_id, item, current_path, repo_path)
             else:
-                # Create file node with full path for opening
-                full_file_path = os.path.join(repo_path, current_path)
+                # Create file node with relative path for git operations
                 self.files_tree.insert(parent_id, "end", text=display_name,
-                                     tags=("file", full_file_path))
+                                     tags=("file", current_path))
 
     def run(self):
         self.root.mainloop()
