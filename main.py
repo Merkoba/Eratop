@@ -1,10 +1,11 @@
-import tkinter as tk
+from datetime import datetime, timezone
 from tkinter import ttk, filedialog, messagebox
+
+import tkinter as tk
 import subprocess
 import os
 import json
 import git
-from datetime import datetime, timezone
 import tempfile
 import threading
 import queue
@@ -101,6 +102,7 @@ class DirectoryBrowser:
         try:
             # Add parent directory option (except for root)
             parent_dir = os.path.dirname(path)
+
             if parent_dir != path:  # Not root directory
                 self.tree.insert("", "end", values=(parent_dir,), text="📁 ..", tags=("parent",))
 
@@ -172,6 +174,7 @@ class DirectoryBrowser:
 
     def on_path_entry_change(self, event):
         new_path = self.path_var.get()
+
         if os.path.isdir(new_path):
             self.selected_path = new_path
             self.populate_tree(new_path)
@@ -183,6 +186,7 @@ class DirectoryBrowser:
         import time
 
         char = event.char.lower()
+
         if not char.isalnum():
             return
 
@@ -197,12 +201,14 @@ class DirectoryBrowser:
 
         # Find all matching items
         matching_items = []
+
         for item_id in self.tree.get_children():
             item_text = self.tree.item(item_id, "text")
 
             # Extract the name from "📁 name" or "🔒 name"
-            if ' ' in item_text:
+            if " " in item_text:
                 name = item_text.split(' ', 1)[1]
+
                 if name.lower().startswith(char):
                     matching_items.append(item_id)
 
@@ -212,7 +218,6 @@ class DirectoryBrowser:
         # Cycle through matches
         self.current_match_index = (self.current_match_index + 1) % len(matching_items)
         selected_item = matching_items[self.current_match_index]
-
         self.tree.selection_set(selected_item)
         self.tree.see(selected_item)
 
@@ -220,6 +225,7 @@ class DirectoryBrowser:
         item_text = self.tree.item(selected_item, "text")
         if ".." not in item_text:
             values = self.tree.item(selected_item, "values")
+
             if values:
                 self.selected_path = values[0]
                 self.path_var.set(self.selected_path)
@@ -278,12 +284,14 @@ class EratopApp:
 
         if not os.path.exists(self.config_file):
             default_config = {"last_repo_path": ""}
+
             with open(self.config_file, 'w') as f:
                 json.dump(default_config, f)
 
     def save_config(self, repo_path):
         """Save the current repository path to config"""
         config = {"last_repo_path": repo_path}
+
         with open(self.config_file, 'w') as f:
             json.dump(config, f)
 
@@ -490,8 +498,10 @@ class EratopApp:
 
                         # Add all parent directories to the set (excluding dotdirs)
                         path_parts = item.path.split('/')
+
                         for i in range(len(path_parts) - 1):  # Exclude the file itself
                             dir_path = '/'.join(path_parts[:i+1])
+
                             if not any(part.startswith('.') for part in path_parts[:i+1]):
                                 num_dirs.add(dir_path)
         except Exception as e:
@@ -694,8 +704,8 @@ class EratopApp:
 
         # Select the clicked item
         self.tags_tree.selection_set(clicked_item)
-
         item = self.tags_tree.item(clicked_item)
+
         # Ensure the tag name is treated as a string, as the treeview might convert numeric strings to numbers
         tag_name = str(item["values"][0])
 
@@ -866,6 +876,7 @@ class EratopApp:
     def worker(self):
         while True:
             repo_path, task = self.work_queue.get()
+
             if task == "load_repo":
                 try:
                     repo = git.Repo(repo_path)
@@ -877,6 +888,7 @@ class EratopApp:
     def process_queue(self):
         try:
             message, data = self.result_queue.get_nowait()
+
             if message == "repo_loaded":
                 self.repo = data
                 self.repo_path_var.set(self.repo.working_dir)
