@@ -407,6 +407,20 @@ class EratopApp:
 
                 self.tags_tree.insert("", "end", values=(tag_name, age))
 
+            # Auto-select the first tag and load its files
+            if sorted_tags:
+                first_item = self.tags_tree.get_children()[0]
+                self.tags_tree.selection_set(first_item)
+                self.tags_tree.focus(first_item)
+
+                # Load files for the first tag
+                first_tag = sorted_tags[0]
+                try:
+                    commit = first_tag.commit
+                    self.populate_file_tree(commit)
+                except Exception as e:
+                    messagebox.showerror("Error", f"Failed to load files for first tag: {str(e)}")
+
         except Exception as e:
             self.status_var.set("Error loading tags")
             messagebox.showerror("Error", f"Failed to load tags: {str(e)}")
