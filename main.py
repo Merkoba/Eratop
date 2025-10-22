@@ -7,11 +7,157 @@ import git
 from datetime import datetime, timezone
 import tempfile
 
+class DirectoryBrowser:
+    def __init__(self, parent, title="Select Directory", initial_dir=None):
+        self.result = None
+        self.selected_path = initial_dir or os.path.expanduser("~")
+
+        # Create dialog window
+        self.dialog = tk.Toplevel(parent)
+        self.dialog.title(title)
+        self.dialog.geometry("600x600")
+        self.dialog.minsize(600, 600)
+        self.dialog.grab_set()  # Make dialog modal
+        self.dialog.transient(parent)
+
+        # Center the dialog on the parent window, not the entire screen
+        self.dialog.update_idletasks()
+        parent_x = parent.winfo_x()
+        parent_y = parent.winfo_y()
+        parent_width = parent.winfo_width()
+        parent_height = parent.winfo_height()
+
+        # Calculate center position relative to parent
+        x = parent_x + (parent_width // 2) - (600 // 2)
+        y = parent_y + (parent_height // 2) - (600 // 2)
+
+        # Ensure the dialog stays within screen bounds
+        screen_width = self.dialog.winfo_screenwidth()
+        screen_height = self.dialog.winfo_screenheight()
+        x = max(0, min(x, screen_width - 600))
+        y = max(0, min(y, screen_height - 600))
+
+        self.dialog.geometry(f"600x600+{x}+{y}")
+
+        self.setup_ui()
+        self.populate_tree(self.selected_path)
+
+    def setup_ui(self):
+        # Path display
+        path_frame = ttk.Frame(self.dialog)
+        path_frame.pack(fill="x", padx=10, pady=5)
+
+        ttk.Label(path_frame, text="Path:").pack(side="left")
+        self.path_var = tk.StringVar(value=self.selected_path)
+        self.path_entry = ttk.Entry(path_frame, textvariable=self.path_var, state="readonly")
+        self.path_entry.pack(side="left", fill="x", expand=True, padx=(5, 0))
+
+        # Directory tree
+        tree_frame = ttk.Frame(self.dialog)
+        tree_frame.pack(fill="both", expand=True, padx=10, pady=5)
+
+        self.tree = ttk.Treeview(tree_frame, show="tree")
+        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+
+        self.tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # Bind events
+        self.tree.bind("<Button-1>", self.on_single_click)
+        self.tree.bind("<Double-Button-1>", self.on_double_click)
+
+        # Buttons
+        button_frame = ttk.Frame(self.dialog)
+        button_frame.pack(fill="x", padx=10, pady=5)
+
+        ttk.Button(button_frame, text="OK", command=self.ok_clicked).pack(side="right", padx=(5, 0))
+        ttk.Button(button_frame, text="Close", command=self.cancel_clicked).pack(side="right")
+
+    def populate_tree(self, path):
+        # Clear existing items
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+
+        try:
+            # Add parent directory option (except for root)
+            parent_dir = os.path.dirname(path)
+            if parent_dir != path:  # Not root directory
+                self.tree.insert("", "end", values=(parent_dir,), text="📁 ..", tags=("parent",))
+
+            # List directories in current path
+            items = []
+            for item in os.listdir(path):
+                item_path = os.path.join(path, item)
+                if os.path.isdir(item_path):
+                    # Show hidden directories but mark them differently
+                    if item.startswith('.'):
+                        items.append((item, item_path, "🔒"))  # Hidden folder icon
+                    else:
+                        items.append((item, item_path, "📁"))  # Regular folder icon
+
+            # Sort items (hidden folders first, then regular)
+            items.sort(key=lambda x: (not x[0].startswith('.'), x[0].lower()))
+
+            # Add directories to tree
+            for item_name, item_path, icon in items:
+                self.tree.insert("", "end", values=(item_path,), text=f"{icon} {item_name}")
+
+        except PermissionError:
+            self.tree.insert("", "end", text="❌ Permission denied")
+        except Exception as e:
+            self.tree.insert("", "end", text=f"❌ Error: {str(e)}")
+
+    def on_single_click(self, event):
+        # Get the item that was clicked
+        item = self.tree.identify('item', event.x, event.y)
+        if item:
+            # Select the item
+            self.tree.selection_set(item)
+            values = self.tree.item(item, "values")
+            if values:
+                self.selected_path = values[0]
+                self.path_var.set(self.selected_path)
+                print(f"Debug: Selected path: {self.selected_path}")
+
+    def on_double_click(self, event):
+        # Get the item that was clicked
+        item = self.tree.identify('item', event.x, event.y)
+        if item:
+            self.tree.selection_set(item)
+            values = self.tree.item(item, "values")
+            if values:
+                new_path = values[0]
+                self.selected_path = new_path
+                self.path_var.set(self.selected_path)
+                self.populate_tree(new_path)
+                print(f"Debug: Navigated to: {new_path}")
+
+    def ok_clicked(self):
+        self.result = self.selected_path
+        self.dialog.destroy()
+
+    def cancel_clicked(self):
+        self.result = None
+        self.dialog.destroy()
+
+    def show(self):
+        self.dialog.wait_window()
+        return self.result
+
 class EratopApp:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("Eratop - Tag Explorer")
         self.root.geometry("800x600")
+
+        # Set the window icon
+        icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
+        if os.path.exists(icon_path):
+            try:
+                self.root.iconphoto(False, tk.PhotoImage(file=icon_path))
+            except Exception as e:
+                print(f"Warning: Could not load icon: {e}")
 
         self.config_dir = os.path.expanduser("~/.config/eratop")
         self.config_file = os.path.join(self.config_dir, "data.json")
@@ -63,6 +209,9 @@ class EratopApp:
         path_entry = ttk.Entry(repo_frame, textvariable=self.repo_path_var, width=60)
         path_entry.pack(side="left", padx=5, pady=5, expand=True, fill="x")
 
+        # Bind Enter key to load repository
+        path_entry.bind("<Return>", lambda event: self.load_repository_action())
+
         # Browse button
         browse_btn = ttk.Button(repo_frame, text="Browse", command=self.browse_repository)
         browse_btn.pack(side="right", padx=5, pady=5)
@@ -103,7 +252,7 @@ class EratopApp:
         scrollbar.pack(side="right", fill="y", pady=5)
 
         # File viewer section (bottom half)
-        files_frame = ttk.LabelFrame(main_container, text="Repository Files")
+        files_frame = ttk.LabelFrame(main_container, text="Files")
         main_container.add(files_frame, weight=1)
 
         # Create treeview for files
@@ -126,19 +275,74 @@ class EratopApp:
         config = self.load_config()
         initial_dir = config.get("last_repo_path", "") or os.path.expanduser("~")
 
-        directory = filedialog.askdirectory(
-            title="Select Repository Directory",
-            initialdir=initial_dir
-        )
+        # Make sure the initial directory exists, fallback to home if not
+        if not os.path.exists(initial_dir):
+            initial_dir = os.path.expanduser("~")
 
-        if directory:
-            self.load_repository(directory)
+        # Use custom directory browser instead of system dialog
+        browser = DirectoryBrowser(
+            self.root,
+            title="Select Repository Directory",
+            initial_dir=initial_dir
+        )
+        directory = browser.show()
+
+        # Debug: Print what was returned by the dialog
+        print(f"Debug: Directory dialog returned: '{directory}'")
+
+        # Handle different cases where directory might be empty or invalid
+        if directory and directory.strip():
+            directory = directory.strip()
+            print(f"Debug: Using directory: '{directory}'")
+            # Auto-detect git repository
+            git_repo_path = self.find_git_repository(directory)
+            # Update the path entry to show the detected git root
+            self.repo_path_var.set(git_repo_path)
+            self.load_repository(git_repo_path)
+        else:
+            print("Debug: No directory selected or directory is empty")
+            self.status_var.set("No directory selected")
 
     def load_repository_action(self):
         directory = self.repo_path_var.get().strip()
 
         if directory:
-            self.load_repository(directory)
+            # Auto-detect git repository
+            git_repo_path = self.find_git_repository(directory)
+            # Update the path entry to show the detected git root (in case it changed)
+            self.repo_path_var.set(git_repo_path)
+            self.load_repository(git_repo_path)
+        else:
+            self.status_var.set("Please enter a directory path")
+
+    def find_git_repository(self, directory):
+        """Find the git repository by looking for .git directory in current or parent directories"""
+        if not directory or not os.path.exists(directory):
+            return directory
+
+        current_dir = os.path.abspath(directory)
+        print(f"Debug: Starting search from: {current_dir}")
+
+        # First check if the selected directory itself is a git repo
+        git_path = os.path.join(current_dir, ".git")
+        print(f"Debug: Checking {git_path}")
+        if os.path.exists(git_path):
+            print(f"Debug: Found .git in {current_dir}")
+            return current_dir
+
+        # Then check parent directories
+        while current_dir != os.path.dirname(current_dir):  # Stop at root
+            parent_dir = os.path.dirname(current_dir)
+            git_path = os.path.join(parent_dir, ".git")
+            print(f"Debug: Checking parent {git_path}")
+            if os.path.exists(git_path):
+                print(f"Debug: Found .git in parent {parent_dir}")
+                return parent_dir
+            current_dir = parent_dir
+
+        # If no .git found, return the original directory
+        print(f"Debug: No .git found, returning original: {directory}")
+        return directory
 
     def load_previous_location(self):
         """Load the previously used repository if it exists"""
@@ -166,7 +370,7 @@ class EratopApp:
 
             # Update status
             repo_name = os.path.basename(repo_path)
-            self.status_var.set(f"Loaded: {repo_name}")
+            self.status_var.set(f"Repo: {repo_name}")
 
             # Populate tags
             self.populate_tags()
