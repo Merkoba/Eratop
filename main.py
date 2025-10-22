@@ -229,7 +229,7 @@ class EratopApp:
 
         # Status label
         self.status_var = tk.StringVar(value="No repository selected")
-        status_label = ttk.Label(self.root, textvariable=self.status_var, foreground="gray")
+        status_label = ttk.Label(self.root, textvariable=self.status_var)
         status_label.pack(padx=10, pady=(0, 5))
 
         # Create main container for tags and files
@@ -355,6 +355,76 @@ class EratopApp:
         print(f"Debug: No .git found, returning original: {directory}")
         return directory
 
+    def get_directory_stats(self, path):
+        """Calculate directory statistics: number of dirs, files, and total size"""
+        num_dirs = 0
+        num_files = 0
+        total_size = 0
+
+        try:
+            for root, dirs, files in os.walk(path):
+                # Filter out all dotfiles/dotdirectories (starting with '.')
+                dirs[:] = [d for d in dirs if not d.startswith('.')]
+                files = [f for f in files if not f.startswith('.')]
+
+                num_dirs += len(dirs)
+
+                for file in files:
+                    try:
+                        file_path = os.path.join(root, file)
+                        if os.path.exists(file_path) and not os.path.islink(file_path):
+                            total_size += os.path.getsize(file_path)
+                            num_files += 1
+                    except (OSError, IOError):
+                        # Skip files that can't be accessed
+                        pass
+        except (OSError, IOError):
+            # If we can't walk the directory, return zeros
+            pass
+
+        return num_dirs, num_files, total_size
+
+    def get_commit_stats(self, commit):
+        """Calculate directory statistics for a specific git commit"""
+        num_dirs = set()  # Use set to avoid counting duplicate directories
+        num_files = 0
+        total_size = 0
+
+        try:
+            # Iterate through all blobs (files) in the commit tree
+            for item in commit.tree.traverse():
+                if item.type == 'blob':  # It's a file
+                    # Skip dotfiles
+                    if not item.name.startswith('.'):
+                        num_files += 1
+                        total_size += item.size
+
+                        # Add all parent directories to the set (excluding dotdirs)
+                        path_parts = item.path.split('/')
+                        for i in range(len(path_parts) - 1):  # Exclude the file itself
+                            dir_path = '/'.join(path_parts[:i+1])
+                            if not any(part.startswith('.') for part in path_parts[:i+1]):
+                                num_dirs.add(dir_path)
+        except Exception as e:
+            # If we can't traverse the commit, return zeros
+            print(f"Error getting commit stats: {e}")
+            pass
+
+        return len(num_dirs), num_files, total_size
+
+    def format_size(self, size_bytes):
+        """Format size in bytes to human-readable format"""
+        if size_bytes < 1024:
+            return f"{size_bytes} B"
+        elif size_bytes < 1024 * 1024:
+            return f"{size_bytes / 1024:.1f} KB"
+        else:
+            return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+    def format_number(self, number):
+        """Format number with comma separators"""
+        return f"{number:,}"
+
     def load_previous_location(self):
         """Load the previously used repository if it exists"""
         config = self.load_config()
@@ -380,9 +450,19 @@ class EratopApp:
             # Save this location
             self.save_config(repo_path)
 
-            # Update status
+            # Update status with repository statistics from HEAD commit
             repo_name = os.path.basename(repo_path)
-            self.status_var.set(f"Repo: {repo_name}")
+            try:
+                head_commit = self.repo.head.commit
+                num_dirs, num_files, total_size = self.get_commit_stats(head_commit)
+            except:
+                # Fallback to directory stats if HEAD access fails
+                num_dirs, num_files, total_size = self.get_directory_stats(repo_path)
+
+            size_str = self.format_size(total_size)
+            dirs_str = self.format_number(num_dirs)
+            files_str = self.format_number(num_files)
+            self.status_var.set(f"Repo: {repo_name} | {dirs_str} dirs | {files_str} files | {size_str}")
 
             # Populate tags
             self.populate_tags()
@@ -514,6 +594,14 @@ class EratopApp:
             # Get the tag object and its commit
             tag = self.repo.tags[tag_name]
             commit = tag.commit
+
+            # Update status with statistics for this tag
+            repo_name = os.path.basename(self.repo.working_dir)
+            num_dirs, num_files, total_size = self.get_commit_stats(commit)
+            size_str = self.format_size(total_size)
+            dirs_str = self.format_number(num_dirs)
+            files_str = self.format_number(num_files)
+            self.status_var.set(f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}")
 
             # Populate file tree with files from this commit
             self.populate_file_tree(commit)
