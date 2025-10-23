@@ -4,7 +4,7 @@ import shutil
 import json
 import platform
 
-with open("eratop/manifest.json", "r") as file:
+with open("manifest.json", "r") as file:
     manifest = json.load(file)
 
 title = manifest["title"]
