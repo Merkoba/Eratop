@@ -25,7 +25,7 @@ def _post_install():
 
 def _copy_icon_file():
     source = Path(f"{program}/icon.png").expanduser().resolve()
-    destination = Path(f"~/.local/share/icons/icon.png").expanduser().resolve()
+    destination = Path(f"~/.local/share/icons/{program}.png").expanduser().resolve()
     shutil.copy2(source, destination)
 
 
@@ -34,7 +34,7 @@ def _create_desktop_file():
 Version=1.0
 Name={title}
 Exec={Path(f"~/.local/bin/{program}").expanduser().resolve()}
-Icon={Path(f"~/.local/share/icons/icon.png").expanduser().resolve()}
+Icon={Path(f"~/.local/share/icons/{program}.png").expanduser().resolve()}
 Terminal=false
 Type=Application
 Categories=Utility;
