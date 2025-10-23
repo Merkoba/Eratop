@@ -912,6 +912,9 @@ class EratopApp:
         print("\nExiting Eratop...")
         self.root.destroy()
 
-if __name__ == "__main__":
+def main():
     app = EratopApp()
     app.run()
+
+if __name__ == "__main__":
+    main()
