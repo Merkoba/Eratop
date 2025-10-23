@@ -12,4 +12,4 @@ fi
 
 # Run the main script
 echo "Starting eratop..."
-venv/bin/python eratop/eratop.py
+venv/bin/python eratop/main.py
