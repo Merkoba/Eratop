@@ -223,6 +223,7 @@ class DirectoryBrowser:
 
         # Update selected path for consistency (but not for "..")
         item_text = self.tree.item(selected_item, "text")
+
         if ".." not in item_text:
             values = self.tree.item(selected_item, "values")
 
