@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 require "git"
 repo = Git.open(".")
-commit_count = `git rev-list --count HEAD`.strip.to_i
+commit_count = "git rev-list --count HEAD".strip.to_i
 existing_tags = repo.tags.map(&:name)
 next_suffix = commit_count
 
