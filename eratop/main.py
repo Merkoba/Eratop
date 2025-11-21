@@ -250,6 +250,7 @@ class EratopApp:
         self.config_file = os.path.join(self.config_dir, "data.json")
         self.repo = None
         self.repo_cache = {}
+        self.tags_by_name = {}
 
         # Threading and queue for async operations
         self.work_queue = queue.Queue()
@@ -535,6 +536,8 @@ class EratopApp:
 
     def load_repository(self, repo_path):
         """Load git repository and populate tags asynchronously"""
+        self.tags_by_name = {}
+
         if repo_path in self.repo_cache:
             self.repo = self.repo_cache[repo_path]
             self.status_var.set(f"Repository loaded from cache: {os.path.basename(repo_path)}")
@@ -585,19 +588,20 @@ class EratopApp:
             return
 
         try:
-            tags = self.repo.tags
+            tag_refs = list(self.repo.tags)
+            self.tags_by_name = {tag.name: tag for tag in tag_refs}
 
-            if not tags:
+            if not tag_refs:
                 self.tags_tree.insert("", "end", values=("No tags found", ""))
                 return
 
             # Sort tags based on current sort settings
             if self.sort_column == "tag":
                 # Sort alphabetically by tag name
-                sorted_tags = sorted(tags, key=lambda t: t.name.lower(), reverse=not self.sort_ascending)
+                sorted_tags = sorted(tag_refs, key=lambda t: t.name.lower(), reverse=not self.sort_ascending)
             else:  # sort_column == "age"
                 # Sort by commit date (internal timestamp)
-                sorted_tags = sorted(tags, key=lambda t: t.commit.committed_date, reverse=not self.sort_ascending)
+                sorted_tags = sorted(tag_refs, key=lambda t: t.commit.committed_date, reverse=not self.sort_ascending)
 
             for tag in sorted_tags:
                 tag_name = tag.name
@@ -626,6 +630,25 @@ class EratopApp:
         except Exception as e:
             self.status_var.set("Error loading tags")
             messagebox.showerror("Error", f"Failed to load tags: {str(e)}")
+
+    def get_tag_by_name(self, tag_name):
+        if not self.repo:
+            return None
+
+        name = str(tag_name)
+
+        if name in self.tags_by_name:
+            return self.tags_by_name[name]
+
+        try:
+            for tag in self.repo.tags:
+                if tag.name == name:
+                    self.tags_by_name[name] = tag
+                    return tag
+        except Exception as e:
+            print(f"Error looking up tag {name}: {e}")
+
+        return None
 
     def calculate_age(self, timestamp):
         """Calculate human-readable age from timestamp"""
@@ -718,7 +741,12 @@ class EratopApp:
 
         try:
             # Get the tag object and its commit
-            tag = self.repo.tags[tag_name]
+            tag = self.get_tag_by_name(tag_name)
+
+            if not tag:
+                messagebox.showerror("Error", f"Tag {tag_name} not found")
+                return
+
             commit = tag.commit
 
             # Update status with statistics for this tag
@@ -745,7 +773,6 @@ class EratopApp:
             file_path = item_data["tags"][1]  # Relative path stored in tags
 
             try:
-                # Get the currently selected tag
                 tag_selection = self.tags_tree.selection()
 
                 if not tag_selection:
@@ -753,13 +780,17 @@ class EratopApp:
                     return
 
                 tag_item = self.tags_tree.item(tag_selection[0])
-                tag_name = tag_item["values"][0]
+                tag_name = str(tag_item["values"][0])
 
                 if tag_name == "No tags found":
                     return
 
-                # Get the commit for this tag
-                tag = self.repo.tags[tag_name]
+                tag = self.get_tag_by_name(tag_name)
+
+                if not tag:
+                    messagebox.showerror("Error", f"Tag {tag_name} not found")
+                    return
+
                 commit = tag.commit
 
                 # Extract file content from the commit
@@ -895,6 +926,7 @@ class EratopApp:
                 self.repo_path_var.set(self.repo.working_dir)
                 self.save_config(self.repo.working_dir)
                 self.status_var.set(f"Repository loaded: {os.path.basename(self.repo.working_dir)}")
+                self.tags_by_name = {}
                 self.populate_tags()
                 self.load_btn["state"] = "normal"
             elif message == "repo_load_failed":
