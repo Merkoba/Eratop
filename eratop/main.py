@@ -375,6 +375,7 @@ class EratopApp:
         # Bind single-click event for tags and files
         self.tags_tree.bind("<Button-1>", self.on_tag_click)
         self.files_tree.bind("<Double-Button-1>", self.on_file_click)
+        self.files_tree.bind("<Return>", self.on_file_click)
 
     def browse_repository(self):
         """Browse for a git repository directory"""
