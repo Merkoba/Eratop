@@ -98,8 +98,11 @@ class DirectoryBrowser:
         # Bind events
         self.tree.bind("<Button-1>", self.on_single_click)
         self.tree.bind("<Double-Button-1>", self.on_double_click)
-        self.tree.bind("<Return>", self.on_double_click)
         self.tree.bind("<KeyPress>", self.on_key_press)
+
+        self.tree.bind("<Return>", self.on_double_click)
+        self.tree.bind("<Shift-Return>", lambda e: self.ok_clicked())
+        self.tree.bind("<Control-Return>", lambda e: self.ok_clicked())
 
         # Buttons
         button_frame = ttk.Frame(self.dialog)
