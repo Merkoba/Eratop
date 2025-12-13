@@ -1,28 +1,37 @@
+from __future__ import annotations
+
 from datetime import datetime, timezone
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, messagebox
+from typing import Any
 
 import tkinter as tk
 import subprocess
 import os
 import json
-import git
+import git  # type: ignore
 import tempfile
 import threading
 import queue
 import signal
 
-WIDTH = 640
-HEIGHT = 680
+WIDTH: int = 640
+HEIGHT: int = 680
+
 
 class DirectoryBrowser:
-    def __init__(self, parent, title="Select Directory", initial_dir=None):
-        self.result = None
-        self.selected_path = initial_dir or os.path.expanduser("~")
-        self.width = 600
-        self.height = 600
+    def __init__(
+        self,
+        parent: tk.Widget | tk.Tk,
+        title: str = "Select Directory",
+        initial_dir: str | None = None,
+    ) -> None:
+        self.result: str | None = None
+        self.selected_path: str = initial_dir or os.path.expanduser("~")
+        self.width: int = 600
+        self.height: int = 600
 
         # Create dialog window
-        self.dialog = tk.Toplevel(parent)
+        self.dialog: tk.Toplevel = tk.Toplevel(parent)
         self.dialog.title(title)
         self.dialog.geometry(f"{self.width}x{self.height}")
         self.dialog.minsize(self.width, self.height)
@@ -31,18 +40,18 @@ class DirectoryBrowser:
 
         # Center the dialog on the parent window, not the entire screen
         self.dialog.update_idletasks()
-        parent_x = parent.winfo_x()
-        parent_y = parent.winfo_y()
-        parent_width = parent.winfo_width()
-        parent_height = parent.winfo_height()
+        parent_x: int = parent.winfo_x()
+        parent_y: int = parent.winfo_y()
+        parent_width: int = parent.winfo_width()
+        parent_height: int = parent.winfo_height()
 
         # Calculate center position relative to parent
-        x = parent_x + (parent_width // 2) - (self.width // 2)
-        y = parent_y + (parent_height // 2) - (self.height // 2)
+        x: int = parent_x + (parent_width // 2) - (self.width // 2)
+        y: int = parent_y + (parent_height // 2) - (self.height // 2)
 
         # Ensure the dialog stays within screen bounds
-        screen_width = self.dialog.winfo_screenwidth()
-        screen_height = self.dialog.winfo_screenheight()
+        screen_width: int = self.dialog.winfo_screenwidth()
+        screen_height: int = self.dialog.winfo_screenheight()
 
         x = max(0, min(x, screen_width - self.width))
         y = max(0, min(y, screen_height - self.height))
@@ -50,9 +59,9 @@ class DirectoryBrowser:
         self.dialog.geometry(f"{self.width}x{self.height}+{x}+{y}")
 
         # Track last key pressed for cycling
-        self.last_key = None
-        self.last_key_time = 0
-        self.current_match_index = -1
+        self.last_key: str | None = None
+        self.last_key_time: float = 0
+        self.current_match_index: int = -1
 
         self.setup_ui()
         self.populate_tree(self.selected_path)
@@ -60,13 +69,13 @@ class DirectoryBrowser:
         # Set focus to tree after everything is set up
         self.tree.focus_set()
 
-    def setup_ui(self):
+    def setup_ui(self) -> None:
         # Path display
         path_frame = ttk.Frame(self.dialog)
         path_frame.pack(fill="x", padx=10, pady=5)
 
         ttk.Label(path_frame, text="Path:").pack(side="left")
-        self.path_var = tk.StringVar(value=self.selected_path)
+        self.path_var: tk.StringVar = tk.StringVar(value=self.selected_path)
         self.path_entry = ttk.Entry(path_frame, textvariable=self.path_var)
         self.path_entry.pack(side="left", fill="x", expand=True, padx=(5, 0))
         self.path_entry.bind("<Return>", self.on_path_entry_change)
@@ -76,7 +85,9 @@ class DirectoryBrowser:
         tree_frame.pack(fill="both", expand=True, padx=10, pady=5)
 
         self.tree = ttk.Treeview(tree_frame, show="tree")
-        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
+        scrollbar = ttk.Scrollbar(
+            tree_frame, orient="vertical", command=self.tree.yview
+        )
         self.tree.configure(yscrollcommand=scrollbar.set)
 
         self.tree.pack(side="left", fill="both", expand=True)
@@ -91,10 +102,14 @@ class DirectoryBrowser:
         button_frame = ttk.Frame(self.dialog)
         button_frame.pack(fill="x", padx=10, pady=5)
 
-        ttk.Button(button_frame, text="OK", command=self.ok_clicked).pack(side="right", padx=(5, 0))
-        ttk.Button(button_frame, text="Close", command=self.cancel_clicked).pack(side="right")
+        ttk.Button(button_frame, text="OK", command=self.ok_clicked).pack(
+            side="right", padx=(5, 0)
+        )
+        ttk.Button(button_frame, text="Close", command=self.cancel_clicked).pack(
+            side="right"
+        )
 
-    def populate_tree(self, path):
+    def populate_tree(self, path: str) -> None:
         # Clear existing items
         for item in self.tree.get_children():
             self.tree.delete(item)
@@ -104,36 +119,40 @@ class DirectoryBrowser:
             parent_dir = os.path.dirname(path)
 
             if parent_dir != path:  # Not root directory
-                self.tree.insert("", "end", values=(parent_dir,), text="📁 ..", tags=("parent",))
+                self.tree.insert(
+                    "", "end", values=(parent_dir,), text="📁 ..", tags=("parent",)
+                )
 
             # List directories in current path
-            items = []
+            items: list[tuple[str, str, str]] = []
 
             for item in os.listdir(path):
                 item_path = os.path.join(path, item)
 
                 if os.path.isdir(item_path):
                     # Show hidden directories but mark them differently
-                    if item.startswith('.'):
+                    if item.startswith("."):
                         items.append((item, item_path, "🔒"))  # Hidden folder icon
                     else:
                         items.append((item, item_path, "📁"))  # Regular folder icon
 
             # Sort items (hidden folders first, then regular)
-            items.sort(key=lambda x: (not x[0].startswith('.'), x[0].lower()))
+            items.sort(key=lambda x: (not x[0].startswith("."), x[0].lower()))
 
             # Add directories to tree
             for item_name, item_path, icon in items:
-                self.tree.insert("", "end", values=(item_path,), text=f"{icon} {item_name}")
+                self.tree.insert(
+                    "", "end", values=(item_path,), text=f"{icon} {item_name}"
+                )
 
         except PermissionError:
             self.tree.insert("", "end", text="❌ Permission denied")
         except Exception as e:
             self.tree.insert("", "end", text=f"❌ Error: {str(e)}")
 
-    def on_single_click(self, event):
+    def on_single_click(self, event: tk.Event) -> None:
         # Get the item that was clicked
-        item = self.tree.identify('item', event.x, event.y)
+        item = self.tree.identify("item", event.x, event.y)
 
         if item:
             # Select the item
@@ -145,9 +164,9 @@ class DirectoryBrowser:
                 self.path_var.set(self.selected_path)
                 print(f"Debug: Selected path: {self.selected_path}")
 
-    def on_double_click(self, event):
+    def on_double_click(self, event: tk.Event) -> None:
         # Get the item that was clicked
-        item = self.tree.identify('item', event.x, event.y)
+        item = self.tree.identify("item", event.x, event.y)
 
         if item:
             self.tree.selection_set(item)
@@ -160,19 +179,19 @@ class DirectoryBrowser:
                 self.populate_tree(new_path)
                 print(f"Debug: Navigated to: {new_path}")
 
-    def ok_clicked(self):
+    def ok_clicked(self) -> None:
         self.result = self.selected_path
         self.dialog.destroy()
 
-    def cancel_clicked(self):
+    def cancel_clicked(self) -> None:
         self.result = None
         self.dialog.destroy()
 
-    def show(self):
+    def show(self) -> str | None:
         self.dialog.wait_window()
         return self.result
 
-    def on_path_entry_change(self, event):
+    def on_path_entry_change(self, event: tk.Event) -> None:
         new_path = self.path_var.get()
 
         if os.path.isdir(new_path):
@@ -182,7 +201,7 @@ class DirectoryBrowser:
             # Maybe show an error or just revert to the last valid path
             self.path_var.set(self.selected_path)
 
-    def on_key_press(self, event):
+    def on_key_press(self, event: tk.Event) -> None:
         import time
 
         char = event.char.lower()
@@ -193,21 +212,21 @@ class DirectoryBrowser:
         current_time = time.time()
 
         # Reset cycling if different key or timeout (1 second)
-        if char != self.last_key or (current_time - self.last_key_time) > 1.0:
+        if (char != self.last_key) or ((current_time - self.last_key_time) > 1.0):
             self.last_key = char
             self.current_match_index = -1
 
         self.last_key_time = current_time
 
         # Find all matching items
-        matching_items = []
+        matching_items: list[str] = []
 
         for item_id in self.tree.get_children():
             item_text = self.tree.item(item_id, "text")
 
             # Extract the name from "📁 name" or "🔒 name"
             if " " in item_text:
-                name = item_text.split(' ', 1)[1]
+                name = item_text.split(" ", 1)[1]
 
                 if name.lower().startswith(char):
                     matching_items.append(item_id)
@@ -231,9 +250,10 @@ class DirectoryBrowser:
                 self.selected_path = values[0]
                 self.path_var.set(self.selected_path)
 
+
 class EratopApp:
-    def __init__(self):
-        self.root = tk.Tk()
+    def __init__(self) -> None:
+        self.root: tk.Tk = tk.Tk()
         self.root.title("Eratop - Tag Explorer")
         self.root.geometry(f"{WIDTH}x{HEIGHT}")
 
@@ -246,22 +266,22 @@ class EratopApp:
             except Exception as e:
                 print(f"Warning: Could not load icon: {e}")
 
-        self.config_dir = os.path.expanduser("~/.config/eratop")
-        self.config_file = os.path.join(self.config_dir, "data.json")
-        self.repo = None
-        self.repo_cache = {}
-        self.tags_by_name = {}
+        self.config_dir: str = os.path.expanduser("~/.config/eratop")
+        self.config_file: str = os.path.join(self.config_dir, "data.json")
+        self.repo: git.Repo | None = None
+        self.repo_cache: dict[str, git.Repo] = {}
+        self.tags_by_name: dict[str, git.TagReference] = {}
 
         # Threading and queue for async operations
-        self.work_queue = queue.Queue()
-        self.result_queue = queue.Queue()
+        self.work_queue: queue.Queue[tuple[str, str]] = queue.Queue()
+        self.result_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.worker_thread = threading.Thread(target=self.worker, daemon=True)
         self.worker_thread.start()
         self.root.after(100, self.process_queue)
 
         # Sorting state
-        self.sort_column = "age"  # Default to sorting by age
-        self.sort_ascending = False  # Default to descending (newest first)
+        self.sort_column: str = "age"  # Default to sorting by age
+        self.sort_ascending: bool = False  # Default to descending (newest first)
 
         self.setup_config()
         self.setup_icons()
@@ -272,14 +292,14 @@ class EratopApp:
         signal.signal(signal.SIGINT, self.graceful_shutdown)
         self.root.protocol("WM_DELETE_WINDOW", self.graceful_shutdown)
 
-    def setup_icons(self):
+    def setup_icons(self) -> None:
         """Setup icons for file tree"""
         # Create simple text-based icons for files and directories
-        self.file_icon = "📄"
-        self.folder_icon = "📁"
-        self.folder_open_icon = "📂"
+        self.file_icon: str = "📄"
+        self.folder_icon: str = "📁"
+        self.folder_open_icon: str = "📂"
 
-    def setup_config(self):
+    def setup_config(self) -> None:
         """Create config directory and file if they don't exist"""
         if not os.path.exists(self.config_dir):
             os.makedirs(self.config_dir)
@@ -287,31 +307,31 @@ class EratopApp:
         if not os.path.exists(self.config_file):
             default_config = {"last_repo_path": ""}
 
-            with open(self.config_file, 'w') as f:
+            with open(self.config_file, "w") as f:
                 json.dump(default_config, f)
 
-    def save_config(self, repo_path):
+    def save_config(self, repo_path: str) -> None:
         """Save the current repository path to config"""
         config = {"last_repo_path": repo_path}
 
-        with open(self.config_file, 'w') as f:
+        with open(self.config_file, "w") as f:
             json.dump(config, f)
 
-    def load_config(self):
+    def load_config(self) -> dict[str, Any]:
         """Load configuration from file"""
         try:
-            with open(self.config_file, 'r') as f:
+            with open(self.config_file, "r") as f:
                 return json.load(f)
-        except:
+        except Exception:
             return {"last_repo_path": ""}
 
-    def setup_ui(self):
+    def setup_ui(self) -> None:
         # Repository selection section
         repo_frame = ttk.LabelFrame(self.root, text="Path to a Directory")
         repo_frame.pack(fill="x", padx=10, pady=5)
 
         # Path entry for repository
-        self.repo_path_var = tk.StringVar()
+        self.repo_path_var: tk.StringVar = tk.StringVar()
         path_entry = ttk.Entry(repo_frame, textvariable=self.repo_path_var, width=30)
         path_entry.pack(side="left", padx=5, pady=5, expand=True, fill="x")
 
@@ -319,15 +339,19 @@ class EratopApp:
         path_entry.bind("<Return>", lambda event: self.load_repository_action())
 
         # Browse button
-        browse_btn = ttk.Button(repo_frame, text="Browse", command=self.browse_repository)
+        browse_btn = ttk.Button(
+            repo_frame, text="Browse", command=self.browse_repository
+        )
         browse_btn.pack(side="right", padx=5, pady=5)
 
         # Load button
-        self.load_btn = ttk.Button(repo_frame, text="Load", command=self.load_repository_action)
+        self.load_btn = ttk.Button(
+            repo_frame, text="Load", command=self.load_repository_action
+        )
         self.load_btn.pack(side="right", padx=5, pady=5)
 
         # Status label
-        self.status_var = tk.StringVar(value="No repository selected")
+        self.status_var: tk.StringVar = tk.StringVar(value="No repository selected")
         status_label = ttk.Label(self.root, textvariable=self.status_var)
         status_label.pack(padx=10, pady=(0, 5))
 
@@ -341,16 +365,24 @@ class EratopApp:
 
         # Create treeview for tags with columns
         columns = ("tag", "age")
-        self.tags_tree = ttk.Treeview(tags_frame, columns=columns, show="headings", height=10)
+        self.tags_tree = ttk.Treeview(
+            tags_frame, columns=columns, show="headings", height=10
+        )
 
         # Configure columns
-        self.tags_tree.heading("tag", text="Name", command=lambda: self.sort_tags_by_column("tag"))
-        self.tags_tree.heading("age", text="Age", command=lambda: self.sort_tags_by_column("age"))
+        self.tags_tree.heading(
+            "tag", text="Name", command=lambda: self.sort_tags_by_column("tag")
+        )
+        self.tags_tree.heading(
+            "age", text="Age", command=lambda: self.sort_tags_by_column("age")
+        )
         self.tags_tree.column("tag", width=200)
         self.tags_tree.column("age", width=200)
 
         # Scrollbar for treeview
-        scrollbar = ttk.Scrollbar(tags_frame, orient="vertical", command=self.tags_tree.yview)
+        scrollbar = ttk.Scrollbar(
+            tags_frame, orient="vertical", command=self.tags_tree.yview
+        )
         self.tags_tree.configure(yscrollcommand=scrollbar.set)
 
         # Pack treeview and scrollbar
@@ -365,7 +397,9 @@ class EratopApp:
         self.files_tree = ttk.Treeview(files_frame, show="tree", height=10)
 
         # Scrollbar for files treeview
-        files_scrollbar = ttk.Scrollbar(files_frame, orient="vertical", command=self.files_tree.yview)
+        files_scrollbar = ttk.Scrollbar(
+            files_frame, orient="vertical", command=self.files_tree.yview
+        )
         self.files_tree.configure(yscrollcommand=files_scrollbar.set)
 
         # Pack files treeview and scrollbar
@@ -377,7 +411,7 @@ class EratopApp:
         self.files_tree.bind("<Double-Button-1>", self.on_file_click)
         self.files_tree.bind("<Return>", self.on_file_click)
 
-    def browse_repository(self):
+    def browse_repository(self) -> None:
         """Browse for a git repository directory"""
         config = self.load_config()
         initial_dir = config.get("last_repo_path", "") or os.path.expanduser("~")
@@ -388,9 +422,7 @@ class EratopApp:
 
         # Use custom directory browser instead of system dialog
         browser = DirectoryBrowser(
-            self.root,
-            title="Select Repository Directory",
-            initial_dir=initial_dir
+            self.root, title="Select Repository Directory", initial_dir=initial_dir
         )
 
         directory = browser.show()
@@ -411,7 +443,7 @@ class EratopApp:
             print("Debug: No directory selected or directory is empty")
             self.status_var.set("No directory selected")
 
-    def load_repository_action(self):
+    def load_repository_action(self) -> None:
         directory = self.repo_path_var.get().strip()
 
         if directory:
@@ -423,9 +455,9 @@ class EratopApp:
         else:
             self.status_var.set("Please enter a directory path")
 
-    def find_git_repository(self, directory):
+    def find_git_repository(self, directory: str) -> str:
         """Find the git repository by looking for .git directory in current or parent directories"""
-        if not directory or not os.path.exists(directory):
+        if (not directory) or (not os.path.exists(directory)):
             return directory
 
         current_dir = os.path.abspath(directory)
@@ -455,7 +487,7 @@ class EratopApp:
         print(f"Debug: No .git found, returning original: {directory}")
         return directory
 
-    def get_directory_stats(self, path):
+    def get_directory_stats(self, path: str) -> tuple[int, int, int]:
         """Calculate directory statistics: number of dirs, files, and total size"""
         num_dirs = 0
         num_files = 0
@@ -464,14 +496,14 @@ class EratopApp:
         try:
             for root, dirs, files in os.walk(path):
                 # Filter out all dotfiles/dotdirectories (starting with '.')
-                dirs[:] = [d for d in dirs if not d.startswith('.')]
-                files = [f for f in files if not f.startswith('.')]
-
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                files = [f for f in files if not f.startswith(".")]
                 num_dirs += len(dirs)
 
                 for file in files:
                     try:
                         file_path = os.path.join(root, file)
+
                         if os.path.exists(file_path) and not os.path.islink(file_path):
                             total_size += os.path.getsize(file_path)
                             num_files += 1
@@ -484,28 +516,30 @@ class EratopApp:
 
         return num_dirs, num_files, total_size
 
-    def get_commit_stats(self, commit):
+    def get_commit_stats(self, commit: git.Commit) -> tuple[int, int, int]:
         """Calculate directory statistics for a specific git commit"""
-        num_dirs = set()  # Use set to avoid counting duplicate directories
+        num_dirs: set[str] = set()  # Use set to avoid counting duplicate directories
         num_files = 0
         total_size = 0
 
         try:
             # Iterate through all blobs (files) in the commit tree
             for item in commit.tree.traverse():
-                if item.type == 'blob':  # It's a file
+                if item.type == "blob":  # It's a file
                     # Skip dotfiles
-                    if not item.name.startswith('.'):
+                    if not item.name.startswith("."):
                         num_files += 1
                         total_size += item.size
 
                         # Add all parent directories to the set (excluding dotdirs)
-                        path_parts = item.path.split('/')
+                        path_parts = item.path.split("/")
 
                         for i in range(len(path_parts) - 1):  # Exclude the file itself
-                            dir_path = '/'.join(path_parts[:i+1])
+                            dir_path = "/".join(path_parts[: i + 1])
 
-                            if not any(part.startswith('.') for part in path_parts[:i+1]):
+                            if not any(
+                                part.startswith(".") for part in path_parts[: i + 1]
+                            ):
                                 num_dirs.add(dir_path)
         except Exception as e:
             # If we can't traverse the commit, return zeros
@@ -514,7 +548,7 @@ class EratopApp:
 
         return len(num_dirs), num_files, total_size
 
-    def format_size(self, size_bytes):
+    def format_size(self, size_bytes: int | float) -> str:
         """Format size in bytes to human-readable format"""
         if size_bytes < 1024:
             return f"{size_bytes} B"
@@ -523,11 +557,11 @@ class EratopApp:
         else:
             return f"{size_bytes / (1024 * 1024):.1f} MB"
 
-    def format_number(self, number):
+    def format_number(self, number: int) -> str:
         """Format number with comma separators"""
         return f"{number:,}"
 
-    def load_previous_location(self):
+    def load_previous_location(self) -> None:
         """Load the previously used repository if it exists"""
         config = self.load_config()
         last_path = config.get("last_repo_path", "")
@@ -535,13 +569,15 @@ class EratopApp:
         if last_path and os.path.exists(last_path):
             self.load_repository(last_path)
 
-    def load_repository(self, repo_path):
+    def load_repository(self, repo_path: str) -> None:
         """Load git repository and populate tags asynchronously"""
         self.tags_by_name = {}
 
         if repo_path in self.repo_cache:
             self.repo = self.repo_cache[repo_path]
-            self.status_var.set(f"Repository loaded from cache: {os.path.basename(repo_path)}")
+            self.status_var.set(
+                f"Repository loaded from cache: {os.path.basename(repo_path)}"
+            )
             self.populate_tags()
             return
 
@@ -549,7 +585,7 @@ class EratopApp:
         self.load_btn["state"] = "disabled"
         self.work_queue.put((repo_path, "load_repo"))
 
-    def sort_tags_by_column(self, column):
+    def sort_tags_by_column(self, column: str) -> None:
         """Toggle sorting by the specified column (tag or age)"""
         # If clicking the same column, toggle direction; otherwise set to ascending
         if self.sort_column == column:
@@ -561,7 +597,7 @@ class EratopApp:
         # Refresh the tags list with new sorting
         self.populate_tags()
 
-    def update_column_headers(self):
+    def update_column_headers(self) -> None:
         """Update column headers to show sort direction indicators"""
         # Reset both headers to default text
         name_text = "Name"
@@ -576,10 +612,14 @@ class EratopApp:
             age_text += indicator
 
         # Update the column headers while preserving the command
-        self.tags_tree.heading("tag", text=name_text, command=lambda: self.sort_tags_by_column("tag"))
-        self.tags_tree.heading("age", text=age_text, command=lambda: self.sort_tags_by_column("age"))
+        self.tags_tree.heading(
+            "tag", text=name_text, command=lambda: self.sort_tags_by_column("tag")
+        )
+        self.tags_tree.heading(
+            "age", text=age_text, command=lambda: self.sort_tags_by_column("age")
+        )
 
-    def populate_tags(self):
+    def populate_tags(self) -> None:
         """Populate the tags treeview with git tags"""
         # Clear existing items
         for item in self.tags_tree.get_children():
@@ -599,10 +639,18 @@ class EratopApp:
             # Sort tags based on current sort settings
             if self.sort_column == "tag":
                 # Sort alphabetically by tag name
-                sorted_tags = sorted(tag_refs, key=lambda t: t.name.lower(), reverse=not self.sort_ascending)
+                sorted_tags = sorted(
+                    tag_refs,
+                    key=lambda t: t.name.lower(),
+                    reverse=not self.sort_ascending,
+                )
             else:  # sort_column == "age"
                 # Sort by commit date (internal timestamp)
-                sorted_tags = sorted(tag_refs, key=lambda t: t.commit.committed_date, reverse=not self.sort_ascending)
+                sorted_tags = sorted(
+                    tag_refs,
+                    key=lambda t: t.commit.committed_date,
+                    reverse=not self.sort_ascending,
+                )
 
             for tag in sorted_tags:
                 tag_name = tag.name
@@ -623,7 +671,9 @@ class EratopApp:
                     self.populate_file_tree(commit)
                     self.update_status_for_tag(first_tag)
                 except Exception as e:
-                    messagebox.showerror("Error", f"Failed to load files for first tag: {str(e)}")
+                    messagebox.showerror(
+                        "Error", f"Failed to load files for first tag: {str(e)}"
+                    )
 
             # Update column headers to show current sort direction
             self.update_column_headers()
@@ -632,7 +682,7 @@ class EratopApp:
             self.status_var.set("Error loading tags")
             messagebox.showerror("Error", f"Failed to load tags: {str(e)}")
 
-    def get_tag_by_name(self, tag_name):
+    def get_tag_by_name(self, tag_name: str) -> git.TagReference | None:
         if not self.repo:
             return None
 
@@ -651,7 +701,7 @@ class EratopApp:
 
         return None
 
-    def calculate_age(self, timestamp):
+    def calculate_age(self, timestamp: int | float) -> str:
         """Calculate human-readable age from timestamp"""
         now = datetime.now(timezone.utc)
         commit_date = datetime.fromtimestamp(timestamp, timezone.utc)
@@ -670,7 +720,7 @@ class EratopApp:
         millennia = years / 1000
 
         # Helper function for singular/plural
-        def pluralize(value, singular, plural):
+        def pluralize(value: float, singular: str, plural: str) -> str:
             rounded_value = round(value, 1)
             unit = singular if rounded_value == 1.0 else plural
 
@@ -704,9 +754,12 @@ class EratopApp:
         else:
             return pluralize(seconds, "second", "seconds")
 
-    def update_status_for_tag(self, tag):
+    def update_status_for_tag(self, tag: git.TagReference) -> None:
         """Update status with statistics for a given tag"""
         try:
+            if not self.repo:
+                return
+
             commit = tag.commit
             tag_name = tag.name
             repo_name = os.path.basename(self.repo.working_dir)
@@ -714,12 +767,14 @@ class EratopApp:
             size_str = self.format_size(total_size)
             dirs_str = self.format_number(num_dirs)
             files_str = self.format_number(num_files)
-            self.status_var.set(f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}")
+            self.status_var.set(
+                f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}"
+            )
         except Exception as e:
             self.status_var.set(f"Error getting stats for tag {tag.name}")
             print(f"Error in update_status_for_tag: {e}")
 
-    def on_tag_click(self, event):
+    def on_tag_click(self, event: tk.Event) -> None:
         """Handle tag selection and populate file tree"""
         # Get the item that was clicked directly from the event
         clicked_item = self.tags_tree.identify_row(event.y)
@@ -757,9 +812,11 @@ class EratopApp:
             self.populate_file_tree(commit)
 
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to load files for tag {tag_name}: {str(e)}")
+            messagebox.showerror(
+                "Error", f"Failed to load files for tag {tag_name}: {str(e)}"
+            )
 
-    def on_file_click(self, event):
+    def on_file_click(self, event: tk.Event) -> None:
         """Handle file selection and open file in editor"""
         selection = self.files_tree.selection()
 
@@ -770,7 +827,7 @@ class EratopApp:
         item_data = self.files_tree.item(item_id)
 
         # Check if this is a file (not a directory)
-        if item_data.get("tags") and "file" in item_data["tags"]:
+        if item_data.get("tags") and ("file" in item_data["tags"]):
             file_path = item_data["tags"][1]  # Relative path stored in tags
 
             try:
@@ -798,7 +855,9 @@ class EratopApp:
                 file_content = self._get_file_content_from_commit(commit, file_path)
 
                 if file_content is None:
-                    messagebox.showerror("Error", f"Could not read file content from tag {tag_name}")
+                    messagebox.showerror(
+                        "Error", f"Could not read file content from tag {tag_name}"
+                    )
                     return
 
                 # Create temporary file
@@ -810,7 +869,9 @@ class EratopApp:
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to open file: {str(e)}")
 
-    def _get_file_content_from_commit(self, commit, file_path):
+    def _get_file_content_from_commit(
+        self, commit: git.Commit, file_path: str
+    ) -> bytes | None:
         """Extract file content from a specific commit"""
         try:
             # Get the blob object for the file
@@ -826,7 +887,9 @@ class EratopApp:
             print(f"Error reading file {file_path} from commit: {e}")
             return None
 
-    def _create_temp_file(self, original_path, content, tag_name):
+    def _create_temp_file(
+        self, original_path: str, content: bytes | str, tag_name: str
+    ) -> str:
         """Create a temporary file with the content from the specific tag"""
         # Get file extension for proper syntax highlighting
         _, ext = os.path.splitext(original_path)
@@ -845,15 +908,15 @@ class EratopApp:
             # Try to decode as text first
             if isinstance(content, bytes):
                 try:
-                    text_content = content.decode('utf-8')
-                    with open(temp_file_path, 'w', encoding='utf-8') as f:
+                    text_content = content.decode("utf-8")
+                    with open(temp_file_path, "w", encoding="utf-8") as f:
                         f.write(text_content)
                 except UnicodeDecodeError:
                     # If it's binary content, write as binary
-                    with open(temp_file_path, 'wb') as f:
+                    with open(temp_file_path, "wb") as f:
                         f.write(content)
             else:
-                with open(temp_file_path, 'w', encoding='utf-8') as f:
+                with open(temp_file_path, "w", encoding="utf-8") as f:
                     f.write(content)
 
             return temp_file_path
@@ -861,7 +924,7 @@ class EratopApp:
         except Exception as e:
             raise Exception(f"Failed to create temporary file: {e}")
 
-    def populate_file_tree(self, commit):
+    def populate_file_tree(self, commit: git.Commit) -> None:
         """Populate the file tree with files from the given commit"""
         # Clear existing items
         for item in self.files_tree.get_children():
@@ -878,9 +941,11 @@ class EratopApp:
         except Exception as e:
             messagebox.showerror("Error", f"Failed to populate file tree: {str(e)}")
 
-    def _build_tree_recursive(self, parent_id, tree_obj, path_prefix, repo_path):
+    def _build_tree_recursive(
+        self, parent_id: str, tree_obj: Any, path_prefix: str, repo_path: str
+    ) -> None:
         """Recursively build the file tree"""
-        items = []
+        items: list[tuple[str, Any, bool]] = []
 
         # Collect all items and sort them (directories first, then files)
         for item in tree_obj:
@@ -892,21 +957,28 @@ class EratopApp:
 
         for name, item, is_dir in items:
             current_path = os.path.join(path_prefix, name) if path_prefix else name
-            display_name = f"{self.folder_icon} {name}" if is_dir else f"{self.file_icon} {name}"
+            display_name = (
+                f"{self.folder_icon} {name}" if is_dir else f"{self.file_icon} {name}"
+            )
 
             if is_dir:
                 # Create directory node
-                dir_id = self.files_tree.insert(parent_id, "end", text=display_name,
-                                               tags=("directory", current_path))
+                dir_id = self.files_tree.insert(
+                    parent_id,
+                    "end",
+                    text=display_name,
+                    tags=("directory", current_path),
+                )
 
                 # Recursively add subdirectories and files
                 self._build_tree_recursive(dir_id, item, current_path, repo_path)
             else:
                 # Create file node with relative path for git operations
-                self.files_tree.insert(parent_id, "end", text=display_name,
-                                     tags=("file", current_path))
+                self.files_tree.insert(
+                    parent_id, "end", text=display_name, tags=("file", current_path)
+                )
 
-    def worker(self):
+    def worker(self) -> None:
         while True:
             repo_path, task = self.work_queue.get()
 
@@ -918,7 +990,7 @@ class EratopApp:
                     self.result_queue.put(("repo_load_failed", e))
             self.work_queue.task_done()
 
-    def process_queue(self):
+    def process_queue(self) -> None:
         try:
             message, data = self.result_queue.get_nowait()
 
@@ -926,7 +998,9 @@ class EratopApp:
                 self.repo = data
                 self.repo_path_var.set(self.repo.working_dir)
                 self.save_config(self.repo.working_dir)
-                self.status_var.set(f"Repository loaded: {os.path.basename(self.repo.working_dir)}")
+                self.status_var.set(
+                    f"Repository loaded: {os.path.basename(self.repo.working_dir)}"
+                )
                 self.tags_by_name = {}
                 self.populate_tags()
                 self.load_btn["state"] = "normal"
@@ -938,17 +1012,19 @@ class EratopApp:
             pass
         self.root.after(100, self.process_queue)
 
-    def run(self):
+    def run(self) -> None:
         self.root.mainloop()
 
-    def graceful_shutdown(self, *args):
+    def graceful_shutdown(self, *args: Any) -> None:
         """Handle graceful shutdown of the application."""
         print("\nExiting Eratop...")
         self.root.destroy()
 
-def main():
+
+def main() -> None:
     app = EratopApp()
     app.run()
+
 
 if __name__ == "__main__":
     main()
