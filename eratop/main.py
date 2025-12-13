@@ -85,9 +85,11 @@ class DirectoryBrowser:
         tree_frame.pack(fill="both", expand=True, padx=10, pady=5)
 
         self.tree = ttk.Treeview(tree_frame, show="tree")
+
         scrollbar = ttk.Scrollbar(
             tree_frame, orient="vertical", command=self.tree.yview
         )
+
         self.tree.configure(yscrollcommand=scrollbar.set)
 
         self.tree.pack(side="left", fill="both", expand=True)
@@ -105,6 +107,7 @@ class DirectoryBrowser:
         ttk.Button(button_frame, text="OK", command=self.ok_clicked).pack(
             side="right", padx=(5, 0)
         )
+
         ttk.Button(button_frame, text="Close", command=self.cancel_clicked).pack(
             side="right"
         )
@@ -342,12 +345,14 @@ class EratopApp:
         browse_btn = ttk.Button(
             repo_frame, text="Browse", command=self.browse_repository
         )
+
         browse_btn.pack(side="right", padx=5, pady=5)
 
         # Load button
         self.load_btn = ttk.Button(
             repo_frame, text="Load", command=self.load_repository_action
         )
+
         self.load_btn.pack(side="right", padx=5, pady=5)
 
         # Status label
@@ -365,6 +370,7 @@ class EratopApp:
 
         # Create treeview for tags with columns
         columns = ("tag", "age")
+
         self.tags_tree = ttk.Treeview(
             tags_frame, columns=columns, show="headings", height=10
         )
@@ -373,9 +379,11 @@ class EratopApp:
         self.tags_tree.heading(
             "tag", text="Name", command=lambda: self.sort_tags_by_column("tag")
         )
+
         self.tags_tree.heading(
             "age", text="Age", command=lambda: self.sort_tags_by_column("age")
         )
+
         self.tags_tree.column("tag", width=200)
         self.tags_tree.column("age", width=200)
 
@@ -383,6 +391,7 @@ class EratopApp:
         scrollbar = ttk.Scrollbar(
             tags_frame, orient="vertical", command=self.tags_tree.yview
         )
+
         self.tags_tree.configure(yscrollcommand=scrollbar.set)
 
         # Pack treeview and scrollbar
@@ -400,6 +409,7 @@ class EratopApp:
         files_scrollbar = ttk.Scrollbar(
             files_frame, orient="vertical", command=self.files_tree.yview
         )
+
         self.files_tree.configure(yscrollcommand=files_scrollbar.set)
 
         # Pack files treeview and scrollbar
@@ -575,9 +585,11 @@ class EratopApp:
 
         if repo_path in self.repo_cache:
             self.repo = self.repo_cache[repo_path]
+
             self.status_var.set(
                 f"Repository loaded from cache: {os.path.basename(repo_path)}"
             )
+
             self.populate_tags()
             return
 
@@ -615,6 +627,7 @@ class EratopApp:
         self.tags_tree.heading(
             "tag", text=name_text, command=lambda: self.sort_tags_by_column("tag")
         )
+
         self.tags_tree.heading(
             "age", text=age_text, command=lambda: self.sort_tags_by_column("age")
         )
@@ -767,6 +780,7 @@ class EratopApp:
             size_str = self.format_size(total_size)
             dirs_str = self.format_number(num_dirs)
             files_str = self.format_number(num_files)
+
             self.status_var.set(
                 f"Repo: {repo_name} | Tag: {tag_name} | {dirs_str} dirs | {files_str} files | {size_str}"
             )
@@ -858,6 +872,7 @@ class EratopApp:
                     messagebox.showerror(
                         "Error", f"Could not read file content from tag {tag_name}"
                     )
+
                     return
 
                 # Create temporary file
@@ -996,9 +1011,11 @@ class EratopApp:
                 self.repo = data
                 self.repo_path_var.set(self.repo.working_dir)
                 self.save_config(self.repo.working_dir)
+
                 self.status_var.set(
                     f"Repository loaded: {os.path.basename(self.repo.working_dir)}"
                 )
+
                 self.tags_by_name = {}
                 self.populate_tags()
                 self.load_btn["state"] = "normal"
@@ -1008,6 +1025,7 @@ class EratopApp:
                 self.load_btn["state"] = "normal"
         except queue.Empty:
             pass
+
         self.root.after(100, self.process_queue)
 
     def run(self) -> None:
