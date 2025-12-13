@@ -98,6 +98,7 @@ class DirectoryBrowser:
         # Bind events
         self.tree.bind("<Button-1>", self.on_single_click)
         self.tree.bind("<Double-Button-1>", self.on_double_click)
+        self.tree.bind("<Return>", self.on_double_click)
         self.tree.bind("<KeyPress>", self.on_key_press)
 
         # Buttons
@@ -153,6 +154,15 @@ class DirectoryBrowser:
         except Exception as e:
             self.tree.insert("", "end", text=f"❌ Error: {str(e)}")
 
+        # Select and focus the first available item
+        children = self.tree.get_children()
+
+        if children:
+            first_item = children[0]
+            self.tree.selection_set(first_item)
+            self.tree.focus(first_item)
+            self.tree.see(first_item)
+
     def on_single_click(self, event: Any) -> None:
         # Get the item that was clicked
         item = self.tree.identify("item", event.x, event.y)  # type: ignore
@@ -168,8 +178,14 @@ class DirectoryBrowser:
                 print(f"Debug: Selected path: {self.selected_path}")
 
     def on_double_click(self, event: Any) -> None:
-        # Get the item that was clicked
-        item = self.tree.identify("item", event.x, event.y)  # type: ignore
+        item = None
+
+        if event.keysym == "Return":
+            # For keyboard, use the item that currently has focus (from arrow navigation)
+            item = self.tree.focus()
+        else:
+            # For mouse, use the coordinates to ensure we clicked ON an item
+            item = self.tree.identify("item", event.x, event.y)
 
         if item:
             self.tree.selection_set(item)
