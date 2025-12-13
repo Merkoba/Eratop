@@ -535,14 +535,14 @@ class EratopApp:
         try:
             # Iterate through all blobs (files) in the commit tree
             for item in commit.tree.traverse():
-                if item.type == "blob":  # It's a file
+                if isinstance(item, git.Blob) and (item.type == "blob"):  # It's a file
                     # Skip dotfiles
                     if not item.name.startswith("."):
                         num_files += 1
                         total_size += item.size
 
                         # Add all parent directories to the set (excluding dotdirs)
-                        path_parts = item.path.split("/")
+                        path_parts = str(item.path).split("/")
 
                         for i in range(len(path_parts) - 1):  # Exclude the file itself
                             dir_path = "/".join(path_parts[: i + 1])
@@ -1006,11 +1006,11 @@ class EratopApp:
     def process_queue(self) -> None:
         try:
             message, data = self.result_queue.get_nowait()
+            self.repo = data
 
-            if message == "repo_loaded":
-                self.repo = data
-                self.repo_path_var.set(self.repo.working_dir)
-                self.save_config(self.repo.working_dir)
+            if self.repo and (message == "repo_loaded"):
+                self.repo_path_var.set(str(self.repo.working_dir))
+                self.save_config(str(self.repo.working_dir))
 
                 self.status_var.set(
                     f"Repository loaded: {os.path.basename(self.repo.working_dir)}"
