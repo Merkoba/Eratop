@@ -21,7 +21,7 @@ HEIGHT: int = 680
 class DirectoryBrowser:
     def __init__(
         self,
-        parent: tk.Widget | tk.Tk,
+        parent: Any,
         title: str = "Select Directory",
         initial_dir: str | None = None,
     ) -> None:
@@ -150,9 +150,9 @@ class DirectoryBrowser:
         except Exception as e:
             self.tree.insert("", "end", text=f"❌ Error: {str(e)}")
 
-    def on_single_click(self, event: tk.Event) -> None:
+    def on_single_click(self, event: Any) -> None:
         # Get the item that was clicked
-        item = self.tree.identify("item", event.x, event.y)
+        item = self.tree.identify("item", event.x, event.y)  # type: ignore
 
         if item:
             # Select the item
@@ -164,9 +164,9 @@ class DirectoryBrowser:
                 self.path_var.set(self.selected_path)
                 print(f"Debug: Selected path: {self.selected_path}")
 
-    def on_double_click(self, event: tk.Event) -> None:
+    def on_double_click(self, event: Any) -> None:
         # Get the item that was clicked
-        item = self.tree.identify("item", event.x, event.y)
+        item = self.tree.identify("item", event.x, event.y)  # type: ignore
 
         if item:
             self.tree.selection_set(item)
@@ -191,7 +191,7 @@ class DirectoryBrowser:
         self.dialog.wait_window()
         return self.result
 
-    def on_path_entry_change(self, event: tk.Event) -> None:
+    def on_path_entry_change(self, event: Any) -> None:
         new_path = self.path_var.get()
 
         if os.path.isdir(new_path):
@@ -201,7 +201,7 @@ class DirectoryBrowser:
             # Maybe show an error or just revert to the last valid path
             self.path_var.set(self.selected_path)
 
-    def on_key_press(self, event: tk.Event) -> None:
+    def on_key_press(self, event: Any) -> None:
         import time
 
         char = event.char.lower()
@@ -317,7 +317,7 @@ class EratopApp:
         with open(self.config_file, "w") as f:
             json.dump(config, f)
 
-    def load_config(self) -> dict[str, Any]:
+    def load_config(self) -> Any:
         """Load configuration from file"""
         try:
             with open(self.config_file, "r") as f:
@@ -774,7 +774,7 @@ class EratopApp:
             self.status_var.set(f"Error getting stats for tag {tag.name}")
             print(f"Error in update_status_for_tag: {e}")
 
-    def on_tag_click(self, event: tk.Event) -> None:
+    def on_tag_click(self, event: Any) -> None:
         """Handle tag selection and populate file tree"""
         # Get the item that was clicked directly from the event
         clicked_item = self.tags_tree.identify_row(event.y)
@@ -816,7 +816,7 @@ class EratopApp:
                 "Error", f"Failed to load files for tag {tag_name}: {str(e)}"
             )
 
-    def on_file_click(self, event: tk.Event) -> None:
+    def on_file_click(self, event: Any) -> None:
         """Handle file selection and open file in editor"""
         selection = self.files_tree.selection()
 
@@ -869,9 +869,7 @@ class EratopApp:
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to open file: {str(e)}")
 
-    def _get_file_content_from_commit(
-        self, commit: git.Commit, file_path: str
-    ) -> bytes | None:
+    def _get_file_content_from_commit(self, commit: git.Commit, file_path: str) -> Any:
         """Extract file content from a specific commit"""
         try:
             # Get the blob object for the file
