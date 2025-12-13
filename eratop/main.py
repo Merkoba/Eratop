@@ -681,7 +681,7 @@ class EratopApp:
 
                 try:
                     commit = first_tag.commit
-                    self.populate_file_tree(commit)
+                    self.populate_files_tree(commit)
                     self.update_status_for_tag(first_tag)
                 except Exception as e:
                     messagebox.showerror(
@@ -694,6 +694,9 @@ class EratopApp:
         except Exception as e:
             self.status_var.set("Error loading tags")
             messagebox.showerror("Error", f"Failed to load tags: {str(e)}")
+
+    def clear_tags_tree(self) -> None:
+        self.tags_tree.delete(*self.tags_tree.get_children())
 
     def get_tag_by_name(self, tag_name: str) -> git.TagReference | None:
         if not self.repo:
@@ -823,7 +826,7 @@ class EratopApp:
             self.update_status_for_tag(tag)
 
             # Populate file tree with files from this commit
-            self.populate_file_tree(commit)
+            self.populate_files_tree(commit)
 
         except Exception as e:
             messagebox.showerror(
@@ -866,7 +869,7 @@ class EratopApp:
                 commit = tag.commit
 
                 # Extract file content from the commit
-                file_content = self._get_file_content_from_commit(commit, file_path)
+                file_content = self.get_file_content_from_commit(commit, file_path)
 
                 if file_content is None:
                     messagebox.showerror(
@@ -876,7 +879,7 @@ class EratopApp:
                     return
 
                 # Create temporary file
-                temp_file = self._create_temp_file(file_path, file_content, tag_name)
+                temp_file = self.create_temp_file(file_path, file_content, tag_name)
 
                 # Open temporary file in default editor
                 subprocess.run(["xdg-open", temp_file], check=False)
@@ -884,7 +887,7 @@ class EratopApp:
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to open file: {str(e)}")
 
-    def _get_file_content_from_commit(self, commit: git.Commit, file_path: str) -> Any:
+    def get_file_content_from_commit(self, commit: git.Commit, file_path: str) -> Any:
         """Extract file content from a specific commit"""
         try:
             # Get the blob object for the file
@@ -900,7 +903,7 @@ class EratopApp:
             print(f"Error reading file {file_path} from commit: {e}")
             return None
 
-    def _create_temp_file(
+    def create_temp_file(
         self, original_path: str, content: bytes | str, tag_name: str
     ) -> str:
         """Create a temporary file with the content from the specific tag"""
@@ -937,7 +940,7 @@ class EratopApp:
         except Exception as e:
             raise Exception(f"Failed to create temporary file: {e}")
 
-    def populate_file_tree(self, commit: git.Commit) -> None:
+    def populate_files_tree(self, commit: git.Commit) -> None:
         """Populate the file tree with files from the given commit"""
         # Clear existing items
         for item in self.files_tree.get_children():
@@ -950,11 +953,14 @@ class EratopApp:
             tree = commit.tree
 
             # Build directory structure
-            self._build_tree_recursive("", tree, "", repo_path)
+            self.build_tree_recursive("", tree, "", repo_path)
         except Exception as e:
             messagebox.showerror("Error", f"Failed to populate file tree: {str(e)}")
 
-    def _build_tree_recursive(
+    def clear_files_tree(self) -> None:
+        self.files_tree.delete(*self.files_tree.get_children())
+
+    def build_tree_recursive(
         self, parent_id: str, tree_obj: Any, path_prefix: str, repo_path: str
     ) -> None:
         """Recursively build the file tree"""
@@ -984,7 +990,7 @@ class EratopApp:
                 )
 
                 # Recursively add subdirectories and files
-                self._build_tree_recursive(dir_id, item, current_path, repo_path)
+                self.build_tree_recursive(dir_id, item, current_path, repo_path)
             else:
                 # Create file node with relative path for git operations
                 self.files_tree.insert(
@@ -1021,6 +1027,8 @@ class EratopApp:
                 self.load_btn["state"] = "normal"
             elif message == "repo_load_failed":
                 self.status_var.set("Error loading repository")
+                self.clear_tags_tree()
+                self.clear_files_tree()
                 messagebox.showerror("Error", f"Failed to load repository: {data}")
                 self.load_btn["state"] = "normal"
         except queue.Empty:
