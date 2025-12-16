@@ -184,8 +184,8 @@ class EratopApp:
 
         # Bind single-click event for tags and files
         self.tags_tree.bind("<Button-1>", self.on_tag_click)
-        self.files_tree.bind("<Double-Button-1>", self.on_file_click)
-        self.files_tree.bind("<Return>", self.on_file_click)
+        self.files_tree.bind("<Double-Button-1>", self.file_action)
+        self.files_tree.bind("<Return>", self.file_action)
 
     def browse_repository(self) -> None:
         """Browse for a git repository directory"""
@@ -599,7 +599,22 @@ class EratopApp:
                 "Error", f"Failed to load files for tag {tag_name}: {str(e)}"
             )
 
-    def on_file_click(self, event: Any) -> None:
+    def open_file_detached(self, file_path):
+        try:
+            # Popen creates a new process without blocking.
+            # start_new_session=True allows the child to survive if the parent is killed.
+            subprocess.Popen(
+                ["xdg-open", file_path],
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL
+            )
+
+        except OSError as e:
+            print(f"Error detaching process: {e}")
+
+    def file_action(self, event: Any) -> None:
         """Handle file selection and open file in editor"""
         selection = self.files_tree.selection()
 
@@ -648,7 +663,7 @@ class EratopApp:
                 temp_file = self.create_temp_file(file_path, file_content, tag_name)
 
                 # Open temporary file in default editor
-                subprocess.run(["xdg-open", temp_file], check=False)
+                self.open_file_detached(temp_file)
 
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to open file: {str(e)}")
