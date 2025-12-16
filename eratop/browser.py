@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from tkinter import ttk, messagebox
+from tkinter import ttk
 from typing import Any
 
 import tkinter as tk
-import subprocess
 import os
+
 
 class DirectoryBrowser:
     def __init__(
@@ -179,7 +178,7 @@ class DirectoryBrowser:
             item = self.tree.focus()
         else:
             # For mouse, use the coordinates to ensure we clicked ON an item
-            item = self.tree.identify("item", event.x, event.y)
+            item = self.tree.identify("item", event.x, event.y)  # type: ignore
 
         if item:
             self.tree.selection_set(item)

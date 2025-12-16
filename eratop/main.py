@@ -20,6 +20,7 @@ from browser import DirectoryBrowser
 WIDTH: int = 640
 HEIGHT: int = 680
 
+
 class EratopApp:
     def __init__(self) -> None:
         self.root: tk.Tk = tk.Tk()
@@ -599,7 +600,7 @@ class EratopApp:
                 "Error", f"Failed to load files for tag {tag_name}: {str(e)}"
             )
 
-    def open_file_detached(self, file_path):
+    def open_file_detached(self, file_path: str) -> None:
         try:
             # Popen creates a new process without blocking.
             # start_new_session=True allows the child to survive if the parent is killed.
@@ -608,7 +609,7 @@ class EratopApp:
                 start_new_session=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                stdin=subprocess.DEVNULL
+                stdin=subprocess.DEVNULL,
             )
 
         except OSError as e:
@@ -754,7 +755,7 @@ class EratopApp:
         for item in tree_obj:
             # FIX: Check type/mode and DO NOT access item.name for logging
             # accessing .name on a broken submodule causes the crash
-            if ((item.type == "submodule") or (item.mode == 0o160000)):
+            if (item.type == "submodule") or (item.mode == 0o160000):
                 print("Skipping a submodule")
                 continue
 
