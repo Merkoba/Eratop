@@ -15,7 +15,7 @@ import queue
 import signal
 import traceback
 
-from browser import DirectoryBrowser
+from .browser import DirectoryBrowser
 
 WIDTH: int = 640
 HEIGHT: int = 680
