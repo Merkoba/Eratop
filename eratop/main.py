@@ -23,7 +23,7 @@ HEIGHT: int = 680
 
 class EratopApp:
     def __init__(self) -> None:
-        self.root: tk.Tk = tk.Tk()
+        self.root: tk.Tk = tk.Tk(className="eratop")
         self.root.title("Eratop - Tag Explorer")
         self.root.geometry(f"{WIDTH}x{HEIGHT}")
 
