@@ -34,24 +34,20 @@
               export HOME=$(mktemp -d)
             '';
 
-            # Install the desktop entry and icon correctly into the Nix store
             postInstall = ''
               mkdir -p $out/share/applications
-              mkdir -p $out/share/icons
-
-              if [ -f eratop/icon.png ]; then
-                cp eratop/icon.png $out/share/icons/${manifest.program}.png
-              fi
-
+              mkdir -p $out/share/pixmaps
+              cp eratop/icon.png $out/share/pixmaps/${manifest.program}.png
               cat > $out/share/applications/${manifest.program}.desktop <<EOF
               [Desktop Entry]
               Version=1.0
               Name=${manifest.title}
               Exec=$out/bin/${manifest.program}
-              Icon=$out/share/icons/${manifest.program}.png
+              Icon=$out/share/pixmaps/${manifest.program}.png
               Terminal=false
               Type=Application
               Categories=Utility;
+              StartupWMClass=${manifest.program}
               EOF
             '';
           };
