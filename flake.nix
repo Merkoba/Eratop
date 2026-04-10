@@ -25,6 +25,7 @@
 
             propagatedBuildInputs = with pkgs.python3Packages; [
               gitpython
+              tkinter  # <-- Added tkinter here
             ];
 
             # setup.py attempts to expand ~/.local during the Nix build evaluation.
